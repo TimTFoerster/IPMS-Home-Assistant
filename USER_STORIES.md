@@ -155,6 +155,7 @@ Diese User Stories definieren die schrittweise Umsetzung der Home Assistant Cust
 * **`sensor.py`:** Unterstützt `mode: "byte"` (`0..255`), `mode: "signed_byte"` (`-128..127`, Zweierkomplement für Außentemperatur), `mode: "word"` (`0..65535`, z. B. Luxwerte) und `mode: "signed_word"` (`-32768..32767`, 16-Bit-Zweierkomplement), jeweils als einzelner 16-Bit-Merker oder kombiniert aus `high_marker` + `low_marker`, inklusive `device_class`, `unit_of_measurement` und optionalem `scale` / `offset`.
 
 * **`binary_sensor.py`:** Liest `state_marker` (`BIT`) mit `device_class` (`motion`, `smoke`, `door`, `window`, `garage_door`, `problem`).
+* **Gerätezuordnung:** `device_group` an einer Entität überschreibt optionale Top-Level-`device_groups`-Regeln. Regeln werden in Manifest-Reihenfolge als UND-Bedingungen ausgewertet; gruppierte Geräte werden als Untergeräte des IPMS-Masters angelegt.
 
 * **Globaler Master-Diagnosesensor:** Pro Config Entry wird automatisch genau ein `binary_sensor` (`EntityCategory.DIAGNOSTIC`, `device_class: BinarySensorDeviceClass.CONNECTIVITY`) erzeugt, der den Verbindungs- und Zyklusstatus des IP-Masters (`coordinator.master_online`) anzeigt.
 

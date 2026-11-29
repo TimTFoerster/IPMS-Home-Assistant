@@ -148,6 +148,15 @@ locations:
     floor: "EG"
     room: "Wohnzimmer"
 
+# Optional: device_groups rules are evaluated top-to-bottom; first match wins.
+# A matching entity is shown as a child device of the ISYGLT master.
+device_groups:
+  - name: "Heizkreis Wohnzimmer"
+    platform: ["climate", "number"]  # Bedingungen werden mit UND verknüpft
+    id_prefix: "eg_wz_heizung"
+# Regeln unterstützen außerdem device_class, mode und id_contains.
+# platform, device_class und mode akzeptieren jeweils einen String oder eine Liste.
+
 entities:
   # 1. Schaltlicht (Bit)
   - id: "og_bad_sk4"
@@ -245,6 +254,8 @@ entities:
     name: "Heizung Wohnzimmer"
     platform: "climate"
     location_id: "wohnhaus_eg_wz"
+    # Optional direct assignment overrides device_groups rules.
+    # device_group: "Heizkreis Wohnzimmer"
     current_temp_marker: "IPM1:M96"
     target_temp_marker: "IPM1:M92"
     comfort_marker: "IPM1:NE1.1"

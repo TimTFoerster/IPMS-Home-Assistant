@@ -123,6 +123,55 @@ def _validate_manifest(manifest: Any) -> None:
         raise ConfigEntryError("Manifest field 'master' must be an object")
     if not isinstance(manifest["entities"], list):
         raise ConfigEntryError("Manifest field 'entities' must be a list")
+    device_groups = manifest.get("device_groups", [])
+    if not isinstance(device_groups, list):
+        raise ConfigEntryError("Manifest field 'device_groups' must be a list")
+    allowed_group_conditions = {
+        "platform",
+        "device_class",
+        "mode",
+        "id_prefix",
+        "id_contains",
+    }
+    for index, rule in enumerate(device_groups):
+        if not isinstance(rule, dict):
+            raise ConfigEntryError(
+                f"Device group rule at index {index} must be an object"
+            )
+        name = rule.get("name")
+        if not isinstance(name, str) or not name:
+            raise ConfigEntryError(
+                f"Device group rule at index {index} must define a non-empty name"
+            )
+        unknown_conditions = set(rule) - allowed_group_conditions - {"name"}
+        if unknown_conditions:
+            raise ConfigEntryError(
+                f"Device group rule {name!r} has unsupported fields: "
+                f"{', '.join(sorted(unknown_conditions))}"
+            )
+        for field in ("platform", "device_class", "mode"):
+            expected = rule.get(field)
+            if expected is not None and not (
+                isinstance(expected, str)
+                or (
+                    isinstance(expected, list)
+                    and bool(expected)
+                    and all(isinstance(value, str) and value for value in expected)
+                )
+            ):
+                raise ConfigEntryError(
+                    f"Device group rule {name!r} field {field!r} must be a "
+                    "string or a non-empty list of strings"
+                )
+        for field in ("id_prefix", "id_contains"):
+            expected = rule.get(field)
+            if expected is not None and (
+                not isinstance(expected, str) or not expected
+            ):
+                raise ConfigEntryError(
+                    f"Device group rule {name!r} field {field!r} must be a "
+                    "non-empty string"
+                )
     if "locations" in manifest and not isinstance(manifest["locations"], list):
         raise ConfigEntryError("Manifest field 'locations' must be a list")
     location_ids: set[str] = set()
@@ -167,6 +216,13 @@ def _validate_manifest(manifest: Any) -> None:
             raise ConfigEntryError(f"Entity at index {index} must be an object")
         if not isinstance(entity.get("id"), str):
             raise ConfigEntryError(f"Entity at index {index} must define a string id")
+        if "device_group" in entity and (
+            not isinstance(entity["device_group"], str) or not entity["device_group"]
+        ):
+            raise ConfigEntryError(
+                f"Entity {entity['id']!r} field 'device_group' must be a "
+                "non-empty string"
+            )
         if entity["id"] in entity_ids:
             raise ConfigEntryError(
                 f"Manifest contains duplicate entity id {entity['id']!r}"

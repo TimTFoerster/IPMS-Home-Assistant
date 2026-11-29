@@ -16,6 +16,10 @@ locations:
     floor_level: 0
     room: "Wohnzimmer"
 
+device_groups:
+  - name: "Heizkreis Wohnzimmer"
+    id_prefix: "eg_wz_heizung"
+
 entities:
   - id: "og_bad_sk4"
     name: "Bad Schaltkreis 4"

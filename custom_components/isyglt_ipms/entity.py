@@ -12,6 +12,26 @@ from .const import CONF_IPMS_URL, DOMAIN
 from .coordinator import IsygltDataUpdateCoordinator
 
 
+def _matches_device_group(
+    entity_config: dict[str, Any], rule: dict[str, Any]
+) -> bool:
+    """Return whether all configured match conditions apply to an entity."""
+    for field in ("platform", "device_class", "mode"):
+        expected = rule.get(field)
+        if expected is not None:
+            options = expected if isinstance(expected, list) else [expected]
+            if entity_config.get(field) not in options:
+                return False
+
+    entity_id = entity_config["id"]
+    id_prefix = rule.get("id_prefix")
+    if id_prefix is not None and not entity_id.startswith(id_prefix):
+        return False
+
+    id_contains = rule.get("id_contains")
+    return id_contains is None or id_contains in entity_id
+
+
 class IsygltEntity(CoordinatorEntity[IsygltDataUpdateCoordinator]):
     """Base class handling identity, room device, and enable/fault markers."""
 
@@ -42,21 +62,60 @@ class IsygltEntity(CoordinatorEntity[IsygltDataUpdateCoordinator]):
         )
         location_name = (location or {}).get("room") or (location or {}).get("name")
         master_alias = coordinator.master.get("alias", "")
-        self._device_identifier = (
+        ipms_url = coordinator.master.get(CONF_IPMS_URL, "")
+        master_device_identifier = (
             DOMAIN,
-            f"{coordinator.master.get(CONF_IPMS_URL, '')}|"
-            f"{master_alias}|{location_id or 'master'}",
+            f"{ipms_url}|{master_alias}|master",
         )
-        self._attr_device_info = dr.DeviceInfo(
-            identifiers={self._device_identifier},
-            name=(
-                f"{master_alias} - {location_name}"
-                if location_name
-                else f"ISYGLT {master_alias}"
-            ),
-            manufacturer="ISYGLT",
-            model="IPMS",
-        )
+        group_name = entity_config.get("device_group")
+        if group_name is None:
+            group_name = next(
+                (
+                    rule["name"]
+                    for rule in coordinator.manifest.get("device_groups", [])
+                    if _matches_device_group(entity_config, rule)
+                ),
+                None,
+            )
+
+        if group_name is not None:
+            config_entry = getattr(coordinator, "config_entry", None)
+            if config_entry is not None:
+                dr.async_get(coordinator.hass).async_get_or_create(
+                    config_entry_id=config_entry.entry_id,
+                    identifiers={master_device_identifier},
+                    name=f"ISYGLT {master_alias}",
+                    manufacturer="ISYGLT",
+                    model="IPMS",
+                )
+            self._device_identifier = (
+                DOMAIN,
+                f"{ipms_url}|{master_alias}|{location_id or 'master'}|{group_name}",
+            )
+            device_info = dr.DeviceInfo(
+                identifiers={self._device_identifier},
+                name=group_name,
+                manufacturer="ISYGLT",
+                model="IPMS",
+                via_device=master_device_identifier,
+            )
+        else:
+            self._device_identifier = (
+                DOMAIN,
+                f"{ipms_url}|{master_alias}|{location_id or 'master'}",
+            )
+            device_info = dr.DeviceInfo(
+                identifiers={self._device_identifier},
+                name=(
+                    f"{master_alias} - {location_name}"
+                    if location_name
+                    else f"ISYGLT {master_alias}"
+                ),
+                manufacturer="ISYGLT",
+                model="IPMS",
+            )
+
+        self._attr_device_info = device_info
         self._location_id = location_id
 
     @property
