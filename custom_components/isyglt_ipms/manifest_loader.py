@@ -17,7 +17,7 @@ _NUMERIC_MODES = set(NUMERIC_MODES)
 _PLATFORMS = set(PLATFORMS)
 _PLATFORM_MODES = {
     "light": _LIGHT_MODES,
-    "number": _NUMERIC_MODES,
+    "number": _NUMERIC_MODES | {"box", "slider"},
     "sensor": _NUMERIC_MODES,
 }
 _REQUIRED_MARKERS = {
@@ -260,12 +260,17 @@ def _validate_manifest(manifest: Any) -> None:
                 f"Entity {entity['id']!r} scale must not be zero"
             )
         if platform == "number":
+            numeric_mode = (
+                "byte"
+                if entity.get("mode") in ("box", "slider")
+                else entity.get("mode", "byte")
+            )
             default_minimum, default_maximum = {
                 "byte": (0, 255),
                 "signed_byte": (-128, 127),
                 "word": (0, 65535),
                 "signed_word": (-32768, 32767),
-            }[entity.get("mode", "byte")]
+            }[numeric_mode]
             minimum = entity.get("min_value", default_minimum)
             maximum = entity.get("max_value", default_maximum)
             step = entity.get("step", 1)

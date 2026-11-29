@@ -23,7 +23,6 @@ _BIT_FIELDS = {
     "fault_marker",
     "moving_up_marker",
     "moving_down_marker",
-    "comfort_marker",
     "valve_marker",
 }
 
@@ -114,7 +113,7 @@ class IsygltDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     {
                         "current_temp_marker": "BYTE",
                         "target_temp_marker": "BYTE",
-                        "comfort_marker": "BIT",
+                        "auto_mode_marker": "BIT",
                         "valve_marker": "BIT",
                     }
                 )

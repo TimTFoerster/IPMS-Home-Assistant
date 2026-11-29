@@ -82,8 +82,8 @@ entities:
     moving_up_marker: "IPM1:NA73.2"
     moving_down_marker: "IPM1:NA73.1"
 
-  - id: "eg_wz_raffstore"
-    name: "Raffstore Süd"
+  - id: "eg_wz_jalousie"
+    name: "Jalousie Süd"
     platform: "cover"
     device_class: "blind"
     location_id: "wohnhaus_eg_wz"
@@ -109,13 +109,65 @@ entities:
     step: 1
     unit_of_measurement: "min"
 
+  - id: "eg_wz_heizung_urlaub_sollwert"
+    name: "Heizung Sollwert Urlaub"
+    platform: "number"
+    mode: "byte"
+    entity_category: "config"
+    location_id: "wohnhaus_eg_wz"
+    marker: "IPM1:SM101"
+    min_value: 5
+    max_value: 35
+    step: 1
+    number_mode: "slider"
+    unit_of_measurement: "°C"
+
+  - id: "eg_wz_heizung_komfort_sollwert"
+    name: "Heizung Sollwert Komfort"
+    platform: "number"
+    mode: "byte"
+    entity_category: "config"
+    location_id: "wohnhaus_eg_wz"
+    marker: "IPM1:SM102"
+    min_value: 5
+    max_value: 35
+    step: 1
+    number_mode: "slider"
+    unit_of_measurement: "°C"
+
+  - id: "eg_wz_heizung_tag_sollwert"
+    name: "Heizung Sollwert Tag"
+    platform: "number"
+    mode: "byte"
+    entity_category: "config"
+    location_id: "wohnhaus_eg_wz"
+    marker: "IPM1:SM103"
+    min_value: 5
+    max_value: 35
+    step: 1
+    number_mode: "slider"
+    unit_of_measurement: "°C"
+
+  - id: "eg_wz_heizung_nacht_sollwert"
+    name: "Heizung Sollwert Nacht"
+    platform: "number"
+    mode: "byte"
+    entity_category: "config"
+    location_id: "wohnhaus_eg_wz"
+    marker: "IPM1:SM104"
+    min_value: 5
+    max_value: 35
+    step: 1
+    number_mode: "slider"
+    unit_of_measurement: "°C"
+
   - id: "eg_wz_heizung"
     name: "Heizung Wohnzimmer"
     platform: "climate"
     location_id: "wohnhaus_eg_wz"
     current_temp_marker: "IPM1:M96"
     target_temp_marker: "IPM1:M92"
-    comfort_marker: "IPM1:NE1.1"
+    auto_mode_marker: "IPM1:NE1.1"
     valve_marker: "IPM1:NA1.5"
     temperature_scale: 1.0
 

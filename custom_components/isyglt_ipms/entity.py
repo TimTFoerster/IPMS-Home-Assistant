@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.const import EntityCategory
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -26,6 +27,9 @@ class IsygltEntity(CoordinatorEntity[IsygltDataUpdateCoordinator]):
         super().__init__(coordinator)
         self.entity_config = entity_config
         self._area_ids = area_ids
+        category = entity_config.get("entity_category")
+        if category is not None:
+            self._attr_entity_category = EntityCategory(category)
         self._attr_unique_id = (
             f"{coordinator.master.get(CONF_IPMS_URL, '')}|"
             f"{coordinator.master.get('alias', '')}|{entity_config['id']}"

@@ -8,8 +8,6 @@ from homeassistant.components.climate import ClimateEntity
 from homeassistant.components.climate.const import (
     HVACAction,
     HVACMode,
-    PRESET_COMFORT,
-    PRESET_ECO,
     ClimateEntityFeature,
 )
 from homeassistant.config_entries import ConfigEntry
@@ -48,11 +46,12 @@ class IsygltClimate(IsygltEntity, ClimateEntity):
         self._attr_target_temperature_step = float(
             config.get("temperature_step", self._temperature_scale)
         )
-        self._attr_hvac_modes = [HVACMode.HEAT]
+        self._attr_hvac_modes = (
+            [HVACMode.AUTO, HVACMode.HEAT]
+            if config.get("auto_mode_marker")
+            else [HVACMode.HEAT]
+        )
         self._attr_supported_features = ClimateEntityFeature.TARGET_TEMPERATURE
-        if config.get("comfort_marker"):
-            self._attr_supported_features |= ClimateEntityFeature.PRESET_MODE
-            self._attr_preset_modes = [PRESET_ECO, PRESET_COMFORT]
 
     @property
     def current_temperature(self) -> float | None:
@@ -81,20 +80,25 @@ class IsygltClimate(IsygltEntity, ClimateEntity):
         return HVACAction.HEATING if is_heating else HVACAction.IDLE
 
     @property
-    def preset_mode(self) -> str | None:
-        """Return the comfort preset state when a comfort marker is configured."""
-        marker = self.entity_config.get("comfort_marker")
+    def hvac_mode(self) -> HVACMode | None:
+        """Return the active mode from the optional automatic-mode marker."""
+        marker = self.entity_config.get("auto_mode_marker")
         if marker is None:
+            return HVACMode.HEAT
+        auto_mode = self.coordinator.get_bit(marker)
+        if auto_mode is None:
             return None
-        comfort = self.coordinator.get_bit(marker)
-        if comfort is None:
-            return None
-        return PRESET_COMFORT if comfort else PRESET_ECO
+        return HVACMode.AUTO if auto_mode else HVACMode.HEAT
 
-    @property
-    def hvac_mode(self) -> HVACMode:
-        """Return the supported heating mode; comfort is a separate preset."""
-        return HVACMode.HEAT
+    async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
+        """Switch between automatic scheduling and manual heating."""
+        marker = self.entity_config.get("auto_mode_marker")
+        if marker is not None:
+            await self.coordinator.async_write_bit(
+                marker,
+                hvac_mode == HVACMode.AUTO,
+                optimistic_marker=marker,
+            )
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
         """Write a scaled target temperature."""
@@ -102,18 +106,14 @@ class IsygltClimate(IsygltEntity, ClimateEntity):
         if temperature is None:
             return
         raw = round(float(temperature) / self._temperature_scale)
+        marker = self.entity_config["target_temp_marker"]
         await self.coordinator.async_write_byte(
-            self.entity_config["target_temp_marker"],
+            marker,
             raw,
             optimistic_marker=self.entity_config["target_temp_marker"],
         )
-
-    async def async_set_preset_mode(self, preset_mode: str) -> None:
-        """Enable or disable comfort using the configured comfort marker."""
-        marker = self.entity_config.get("comfort_marker")
-        if marker is not None:
+        auto_marker = self.entity_config.get("auto_mode_marker")
+        if auto_marker is not None and self.coordinator.get_bit(auto_marker) is True:
             await self.coordinator.async_write_bit(
-                marker,
-                preset_mode == PRESET_COMFORT,
-                optimistic_marker=marker,
+                auto_marker, False, optimistic_marker=auto_marker
             )

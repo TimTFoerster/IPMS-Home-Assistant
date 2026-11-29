@@ -56,7 +56,7 @@ Für Areas wird `room` als Name verwendet (z. B. `Wohnzimmer` statt `EG Wohnzimm
   * **Lamellenverstellung (Jalousien):** Ist `tilt_step_ms` konfiguriert, stehen in Home Assistant zusätzliche Tilt-Buttons bereit, die einen Start- und nach `tilt_step_ms` einen Stopp-Impuls senden.
 * **Zentral-Aus & Taster-Impulse (`button`):** Löst beim Klick einen kurzen Tastimpuls (`pulse_ms`) auf den konfigurierten Merker aus.
 * **Szenen:** Verwende die nativen **Home Assistant Szenen** (*Einstellungen → Automationen & Szenen → Szenen*). Um Szenen über physische ISYGLT-Wandtaster auszulösen, binde den Taster-Merker als `binary_sensor` ein und starte die Szene per Automation.
-* **Einstellungsmerker (`number`) & Heizung (`climate`):** Nachlaufzeiten, Schwellwerte oder Raumregler-Sollwerte lassen sich direkt über Slider bzw. das Thermostat-Widget anpassen.
+* **Einstellungsmerker (`number`) & Heizung (`climate`):** Number-Entitäten mit `entity_category: "config"` und derselben `location_id` wie der Heizkreis erscheinen auf derselben Home-Assistant-Geräteseite unter den Konfigurations-Entitäten. Sie sind nicht in das Climate-Thermostat-Widget eingebettet.
 * **Sperre, Störung & Verbindung (`enable_marker`, `fault_marker`, `NetworkError`):**
   * Ist ein `enable_marker` auf `0` (gesperrt) oder ein `fault_marker` auf `1` (Störung), wird die betroffene Entität in Home Assistant automatisch als `nicht verfügbar` markiert und der Grund in den Entitäts-Attributen angezeigt.
   * Der globale Diagnose-Sensor `binary_sensor.<master>_verbindung` meldet Verbindungs- oder Zyklusprobleme des IP-Masters.
@@ -200,7 +200,7 @@ entities:
     state_marker: "IPM1:M49.2"
     command_marker: "IPM1:M49.2"
 
-  # 6. Cover (Rollladen, Markise, Leinwand, Raffstore mit Lamellen-Tippbetrieb)
+  # 6. Cover (Rollladen, Markise, Leinwand, Jalousie mit Lamellen)
   - id: "eg_wz_leinwand"
     name: "Leinwand"
     platform: "cover"
@@ -211,8 +211,8 @@ entities:
     moving_up_marker: "IPM1:NA73.2"    # optional
     moving_down_marker: "IPM1:NA73.1"  # optional
 
-  - id: "eg_wz_raffstore"
-    name: "Raffstore Süd"
+  - id: "eg_wz_jalousie"
+    name: "Jalousie Süd"
     platform: "cover"
     device_class: "blind"
     location_id: "wohnhaus_eg_wz"
@@ -238,7 +238,62 @@ entities:
     min_value: 1
     max_value: 120
     step: 1
+    number_mode: "slider"             # optional: box (Default) | slider
     unit_of_measurement: "min"
+
+  # Heizungs-Standardwerte als Number-Entitäten; das IPMS-Programm muss
+  # diese Merker als Sollwertquellen verwenden.
+  - id: "eg_wz_heizung_urlaub_sollwert"
+    name: "Heizung Sollwert Urlaub"
+    platform: "number"
+    mode: "byte"
+    entity_category: "config"
+    location_id: "wohnhaus_eg_wz"
+    marker: "IPM1:SM101"
+    min_value: 5
+    max_value: 35
+    step: 1
+    number_mode: "slider"
+    unit_of_measurement: "°C"
+
+  - id: "eg_wz_heizung_komfort_sollwert"
+    name: "Heizung Sollwert Komfort"
+    platform: "number"
+    mode: "byte"
+    entity_category: "config"
+    location_id: "wohnhaus_eg_wz"
+    marker: "IPM1:SM102"
+    min_value: 5
+    max_value: 35
+    step: 1
+    number_mode: "slider"
+    unit_of_measurement: "°C"
+
+  - id: "eg_wz_heizung_tag_sollwert"
+    name: "Heizung Sollwert Tag"
+    platform: "number"
+    mode: "byte"
+    entity_category: "config"
+    location_id: "wohnhaus_eg_wz"
+    marker: "IPM1:SM103"
+    min_value: 5
+    max_value: 35
+    step: 1
+    number_mode: "slider"
+    unit_of_measurement: "°C"
+
+  - id: "eg_wz_heizung_nacht_sollwert"
+    name: "Heizung Sollwert Nacht"
+    platform: "number"
+    mode: "byte"
+    entity_category: "config"
+    location_id: "wohnhaus_eg_wz"
+    marker: "IPM1:SM104"
+    min_value: 5
+    max_value: 35
+    step: 1
+    number_mode: "slider"
+    unit_of_measurement: "°C"
 
   # 9. Raumregler (Climate)
   - id: "eg_wz_heizung"
@@ -247,7 +302,7 @@ entities:
     location_id: "wohnhaus_eg_wz"
     current_temp_marker: "IPM1:M96"
     target_temp_marker: "IPM1:M92"
-    comfort_marker: "IPM1:NE1.1"
+    auto_mode_marker: "IPM1:NE1.1"    # true = Zeitautomatik, false = manuelle Heizung
     valve_marker: "IPM1:NA1.5"
     temperature_scale: 1.0
 

@@ -122,11 +122,11 @@ Diese User Stories definieren die schrittweise Umsetzung der Home Assistant Cust
 
 * `number.py` erzeugt `NumberEntity`-Entitäten (Standard `EntityCategory.CONFIG`, `NumberMode.BOX` oder `SLIDER`), liest den aktuellen Wert (`mode`: `byte` [Default] | `signed_byte` | `word` | `signed_word`, optional mit `scale`/`offset`) und schreibt Änderungen per `WRITE_BYTE` bzw. `WRITE_WORD` innerhalb von `min_value`..`max_value` (mit `step` und `unit_of_measurement`).
 
-### US-08: Rollladen, Markisen, Leinwände & Raffstores (`cover.py`)
+### US-08: Rollladen, Markisen, Leinwände & Jalousien (`cover.py`)
 
 **Als** Nutzer
-**möchte ich** Rollladen, Markisen und Leinwände über kurze Impulse für die PD-Selbsthaltung fahren und stoppen sowie bei Raffstores die Lamellen schrittweise verstellen können,
-**damit** die Verriegelungs- und Laufzeitlogik im PD-Programm unverändert genutzt wird und Raffstore-Lamellen intuitiv kippbar sind.
+**möchte ich** Rollladen, Markisen und Leinwände über kurze Impulse für die PD-Selbsthaltung fahren und stoppen sowie bei Jalousien die Lamellen schrittweise verstellen können,
+**damit** die Verriegelungs- und Laufzeitlogik im PD-Programm unverändert genutzt wird und Jalousien-Lamellen intuitiv kippbar sind.
 
 **Akzeptanzkriterien:**
 
@@ -150,7 +150,7 @@ Diese User Stories definieren die schrittweise Umsetzung der Home Assistant Cust
 
 **Akzeptanzkriterien:**
 
-* **`climate.py`:** Liest `current_temp_marker` und `target_temp_marker` (konfigurierbarer `temperature_scale`, Standard `1.0` °C pro Byte-Schritt ohne Offset), schreibt Solltemperatur per `WRITE_BYTE` auf `target_temp_marker`, bildet `comfort_marker` als Komfort-/Normal-Preset und `valve_marker` als HVAC-Aktion ab.
+* **`climate.py`:** Liest `current_temp_marker` und `target_temp_marker` (konfigurierbarer `temperature_scale`, Standard `1.0` °C pro Byte-Schritt ohne Offset), schreibt Solltemperaturen per `WRITE_BYTE` auf `target_temp_marker` und unterstützt mit `auto_mode_marker` die Betriebsarten AUTO (Zeitprogramm) und HEAT (manuelle Vorgabe). Eine manuelle Sollwertänderung deaktiviert die Automatik. `valve_marker` wird als HVAC-Aktion abgebildet.
 
 * **`sensor.py`:** Unterstützt `mode: "byte"` (`0..255`), `mode: "signed_byte"` (`-128..127`, Zweierkomplement für Außentemperatur), `mode: "word"` (`0..65535`, z. B. Luxwerte) und `mode: "signed_word"` (`-32768..32767`, 16-Bit-Zweierkomplement), jeweils als einzelner 16-Bit-Merker oder kombiniert aus `high_marker` + `low_marker`, inklusive `device_class`, `unit_of_measurement` und optionalem `scale` / `offset`.
 

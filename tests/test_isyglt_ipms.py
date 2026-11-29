@@ -1371,13 +1371,13 @@ def test_button_uses_entity_pulse_override() -> None:
     asyncio.run(run())
 
 
-def test_climate_scales_temperature_and_writes_setpoint() -> None:
+def test_climate_scales_temperature_and_switches_from_auto_to_heat() -> None:
     async def run() -> None:
         coordinator = FakeCoordinator(
             {
                 "IPM1:M96": "40",
                 "IPM1:M92": "42",
-                "IPM1:NE1.1": "0",
+                "IPM1:NE1.1": "1",
                 "IPM1:NA1.5": "1",
             }
         )
@@ -1389,24 +1389,23 @@ def test_climate_scales_temperature_and_writes_setpoint() -> None:
                 "name": "Thermostat",
                 "current_temp_marker": "IPM1:M96",
                 "target_temp_marker": "IPM1:M92",
-                "comfort_marker": "IPM1:NE1.1",
+                "auto_mode_marker": "IPM1:NE1.1",
                 "valve_marker": "IPM1:NA1.5",
                 "temperature_scale": 0.5,
             },
         )
         assert climate.current_temperature == 20
         assert climate.target_temperature == 21
-        assert climate.hvac_mode.value == "heat"
-        assert climate.preset_modes == ["eco", "comfort"]
-        assert climate.preset_mode == "eco"
+        assert climate.hvac_modes == ["auto", "heat"]
+        assert climate.hvac_mode.value == "auto"
         assert climate.hvac_action.value == "heating"
-        await climate.async_set_preset_mode("comfort")
-        assert coordinator.commands[-1] == ("bit", "IPM1:NE1.1", True)
-        assert climate.preset_mode == "comfort"
         await climate.async_set_temperature(temperature=22.5)
-        assert coordinator.commands[-1] == ("byte", "IPM1:M92", 45)
-        assert ("IPM1:NE1.1", 1) in coordinator.optimistic_writes
+        assert coordinator.commands[-2:] == [
+            ("byte", "IPM1:M92", 45),
+            ("bit", "IPM1:NE1.1", False),
+        ]
         assert ("IPM1:M92", 45) in coordinator.optimistic_writes
+        assert climate.hvac_mode.value == "heat"
 
     asyncio.run(run())
 
@@ -1458,7 +1457,7 @@ def test_climate_decodes_signed_target_temperature_when_minimum_is_negative() ->
     assert climate.target_temperature == -5
 
 
-def test_climate_preset_mode_is_unknown_when_marker_value_is_missing() -> None:
+def test_climate_auto_mode_is_unknown_when_marker_value_is_missing() -> None:
     climate = _entity(
         IsygltClimate,
         FakeCoordinator(),
@@ -1467,10 +1466,10 @@ def test_climate_preset_mode_is_unknown_when_marker_value_is_missing() -> None:
             "name": "Thermostat",
             "current_temp_marker": "IPM1:M220",
             "target_temp_marker": "IPM1:M221",
-            "comfort_marker": "IPM1:NE1.1",
+            "auto_mode_marker": "IPM1:NE1.1",
         },
     )
-    assert climate.preset_mode is None
+    assert climate.hvac_mode is None
 
 
 def test_coordinator_serializes_pulses_for_same_marker() -> None:

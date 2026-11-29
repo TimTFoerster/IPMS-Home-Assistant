@@ -10,11 +10,10 @@ from homeassistant.components.number import (
     NumberMode,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
+from .const import DOMAIN, NUMERIC_MODES
 from .entity import IsygltEntity
 from .numeric import decode_numeric, encode_numeric, scaled_value
 
@@ -48,7 +47,12 @@ class IsygltNumber(IsygltEntity, NumberEntity):
     def __init__(self, coordinator: Any, config: dict[str, Any], areas: dict[str, str]) -> None:
         super().__init__(coordinator, config, areas)
         settings = {**_DEFAULTS, **config}
-        self._mode = settings["mode"]
+        configured_mode = config.get("mode")
+        self._mode = (
+            configured_mode
+            if configured_mode in NUMERIC_MODES
+            else _DEFAULTS["mode"]
+        )
         self._scale = float(settings["scale"])
         self._offset = float(settings["offset"])
         default_minimum, default_maximum = (
@@ -68,11 +72,10 @@ class IsygltNumber(IsygltEntity, NumberEntity):
         )
         self._attr_native_step = float(settings["step"])
         self._attr_native_unit_of_measurement = settings.get("unit_of_measurement")
-        self._attr_mode = NumberMode(settings.get("number_mode", NumberMode.BOX))
-        category = settings.get("entity_category")
-        self._attr_entity_category = (
-            EntityCategory(category) if category is not None else None
-        )
+        number_mode = settings.get("number_mode")
+        if number_mode is None and configured_mode in ("box", "slider"):
+            number_mode = configured_mode
+        self._attr_mode = NumberMode(number_mode or NumberMode.BOX)
         device_class = settings.get("device_class")
         self._attr_device_class = (
             NumberDeviceClass(device_class) if device_class is not None else None
@@ -81,7 +84,10 @@ class IsygltNumber(IsygltEntity, NumberEntity):
     @property
     def native_value(self) -> float | None:
         """Return the scaled numeric marker value."""
-        raw = self.coordinator.get_int(self.entity_config["marker"])
+        if self._mode in ("byte", "signed_byte"):
+            raw = self.coordinator.get_byte(self.entity_config["marker"])
+        else:
+            raw = self.coordinator.get_int(self.entity_config["marker"])
         decoded = decode_numeric(raw, self._mode)
         return scaled_value(decoded, self._scale, self._offset)
 
