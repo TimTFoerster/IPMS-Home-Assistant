@@ -86,8 +86,8 @@ entities:
     moving_up_marker: "IPM1:NA73.2"
     moving_down_marker: "IPM1:NA73.1"
 
-  - id: "eg_wz_raffstore"
-    name: "Raffstore Süd"
+  - id: "eg_wz_jalousie"
+    name: "Jalousie Süd"
     platform: "cover"
     device_class: "blind"
     location_id: "wohnhaus_eg_wz"

@@ -1,8 +1,7 @@
-# ISYGLT IPMS Home Assistant Integration (`custom_components/isyglt_ipms`)
+# ISYGLT IPMS Home Assistant Integration
 
-Diese Home-Assistant-Integration (**Projekt C**) bindet ISYGLT-Gebäudeautomationsanlagen direkt über die lokale HTTP-API des ISYGLT IPMS-Servers (Jetty, Standard-Port `8080`) an – **ohne Modbus TCP**. Sie ist vollständig wiederverwendbar, mehr-master-fähig und wird primär über ein deklaratives YAML/JSON-Anlagenmanifest (erzeugt durch **Projekt A**) konfiguriert.
+Diese Home-Assistant-Integration bindet ISYGLT-Gebäudeautomationsanlagen direkt über die lokale HTTP-API des ISYGLT IPMS-Servers (Jetty, Standard-Port `8080`) an. Sie wird über ein YAML/JSON-Anlagenmanifest konfiguriert.
 
----
 ## Installation & Einrichtung
 
 ### 1. Integration installieren
@@ -16,7 +15,7 @@ Diese Home-Assistant-Integration (**Projekt C**) bindet ISYGLT-Gebäudeautomatio
 
 ### 2. Anlagen-Manifest ablegen
 1. Erstelle oder generiere die Manifest-Datei (z. B. `anlage.yaml` oder `anlage.json`) mit allen Räumen (`locations`) und Entitäten (`entities`).
-2. Lege die Datei im Home-Assistant-Konfigurationsverzeichnis ab, z. B. unter `/config/isyglt/anlage.yaml`.
+2. Lege die Datei im Home-Assistant-Konfigurationsverzeichnis ab, z. B. unter `/config/isyglt/anlage.yaml`. (Installiere File Editor oder Studio Code Server App, um auf Dateien zuzugreifen.)
 
 ### 3. Integration in Home Assistant hinzufügen
 1. Gehe zu **Einstellungen → Geräte & Dienste → Integration hinzufügen** und suche nach **ISYGLT IPMS**.
@@ -42,8 +41,6 @@ Die Config Entries haben getrennte Coordinators und werden anhand der Kombinatio
 
 Für Areas wird `room` als Name verwendet (z. B. `Wohnzimmer` statt `EG Wohnzimmer`). `floor` wird als Home-Assistant-Etage angelegt und dem Bereich zugewiesen. Raum-Icons werden anhand gängiger deutscher und englischer Raumnamen automatisch als Material Design Icons ausgewählt (z. B. Wohnzimmer → Sofa, Bad → Dusche, Küche → Kochmütze); unbekannte Räume erhalten ein allgemeines Haus-Icon. Etagen wie EG/OG erhalten automatisch passende Level und Icons. `floor_level`, `icon` und `floor_icon` können diese Automatik im Manifest überschreiben. Bestehende Bereiche werden wiederverwendet und der Etage zugeordnet; vorhandene, manuell gesetzte Icons bleiben erhalten. Ein zuvor automatisch angelegter Name aus `name` wird auf `room` umgestellt, sofern noch kein Bereich mit diesem Raumnamen existiert.
 
----
-
 ## Nutzung & Bedienung
 
 * **Änderungen am Manifest übernehmen:** Wenn du `anlage.yaml` angepasst oder neu generiert hast, klicke unter **Einstellungen → Geräte & Dienste → ISYGLT IPMS** auf das **Drei-Punkte-Menü → Neu laden**. Ein Neustart von Home Assistant ist nicht erforderlich.
@@ -61,17 +58,11 @@ Für Areas wird `room` als Name verwendet (z. B. `Wohnzimmer` statt `EG Wohnzimm
   * Ist ein `enable_marker` auf `0` (gesperrt) oder ein `fault_marker` auf `1` (Störung), wird die betroffene Entität in Home Assistant automatisch als `nicht verfügbar` markiert und der Grund in den Entitäts-Attributen angezeigt.
   * Der globale Diagnose-Sensor `binary_sensor.<master>_verbindung` meldet Verbindungs- oder Zyklusprobleme des IP-Masters.
 
----
-
 <!-- ha-marketplace:exclude-start -->
-## Architektur & Systemkontext
-
-* **Projekt A (Generator / Parser):** Liest Exporte aus dem ISYGLT ProgrammDesigner (`_Adressen.txt`, `_Aktoren.txt`, `_Sensoren.txt` und Programm-TXT), vergibt freie Merker (`M`, `SM`, `NE`, `NA`) und erzeugt das Anlagenmanifest (`anlage.yaml` / `anlage.json`).
-* **Projekt B (Web-App):** Separates Web-Frontend für gewerbliche/öffentliche Bauten.
-* **Projekt C (Dieses Repository):** Home Assistant Custom Integration (`local_polling`), ideal für Wohnhäuser und private Anlagen.
+## Architektur & System
 
 ```text
-[Projekt A: anlage.yaml]
+[anlage.yaml]
           │
           ▼
 [custom_components/isyglt_ipms]
@@ -148,15 +139,6 @@ locations:
     floor: "EG"
     room: "Wohnzimmer"
 
-# Optional: device_groups rules are evaluated top-to-bottom; first match wins.
-# A matching entity is shown as a child device of the ISYGLT master.
-device_groups:
-  - name: "Heizkreis Wohnzimmer"
-    platform: ["climate", "number"]  # Bedingungen werden mit UND verknüpft
-    id_prefix: "eg_wz_heizung"
-# Regeln unterstützen außerdem device_class, mode und id_contains.
-# platform, device_class und mode akzeptieren jeweils einen String oder eine Liste.
-
 entities:
   # 1. Schaltlicht (Bit)
   - id: "og_bad_sk4"
@@ -200,7 +182,7 @@ entities:
     blue_marker: "IPM1:M36"
     white_marker: "IPM1:M37"
 
-  # 5. Steckdose / Verbraucher (Bit, kein mode nötig)
+  # 5. Steckdose / Sonstiger Aktor (Bit, kein mode nötig)
   - id: "og_bad_whirlpool"
     name: "Steckdose Whirlpool"
     platform: "switch"
@@ -209,7 +191,7 @@ entities:
     state_marker: "IPM1:M49.2"
     command_marker: "IPM1:M49.2"
 
-  # 6. Cover (Rollladen, Markise, Leinwand, Raffstore mit Lamellen-Tippbetrieb)
+  # 6. Cover (Rollladen, Markise, Leinwand, Jalousie mit Lamellen-Tippbetrieb)
   - id: "eg_wz_leinwand"
     name: "Leinwand"
     platform: "cover"
@@ -220,8 +202,8 @@ entities:
     moving_up_marker: "IPM1:NA73.2"    # optional
     moving_down_marker: "IPM1:NA73.1"  # optional
 
-  - id: "eg_wz_raffstore"
-    name: "Raffstore Süd"
+  - id: "eg_wz_jalousie"
+    name: "Jalousie Süd"
     platform: "cover"
     device_class: "blind"
     location_id: "wohnhaus_eg_wz"
@@ -288,6 +270,15 @@ entities:
     device_class: "motion"
     location_id: "wohnhaus_eg_wz"
     state_marker: "IPM1:M198.7"
+
+# Optional: device_groups: Damit können Regeln festegelegt werden, nach denen in HA Geräte-Gruppen erstellt werden. Das führt dazu, dass die Entities im Dashboard automatisch in Kategorien wie Steckdosen, Sensoren, Taster usw eingeteilt werden. Die Regel, die zuerst zutrifft, hat Priorität. Geräte-Gruppen werden als Child-Gerät vom IP-Master dargestellt.
+device_groups:
+  - name: "Heizkreis Wohnzimmer"
+    platform: ["climate", "number"] # climate ODER number
+    id_prefix: "eg_wz_heizung"
+    # Bedingungen werden mit UND verknüpft
+    # Regeln unterstützen außerdem device_class, mode und id_contains.
+    # platform, device_class und mode akzeptieren jeweils einen String oder eine Liste.
 ```
 
 ---
@@ -296,7 +287,7 @@ entities:
 
 1. **Kein langer Tastendruck / kein Hold:** Szenen werden über native Home-Assistant-Szenen gelöst, gemeinsames Heller/Dunkler über native HA-Lichtgruppen (`light` Group).
 2. **Reine Byte-Dimmer:** Dimmer benötigen im PD-Programm kein zusätzliches Rückmelde- oder Schaltbit. Ausschalten schreibt `0` (`WRITE_BYTE`), Einschalten ohne Helligkeitsangabe stellt den letzten gemerkten Wert > 0 (oder `default_brightness`) wieder her.
-3. **Cover-Logik & Lamellen-Tippbetrieb:** `up_marker` und `down_marker` senden nur kurze Impulse (`pulse_ms`), weil das PD-Programm die Selbsthaltung übernimmt. Ein erneuter Impuls auf die aktive Richtung stoppt den Motor. Ist `tilt_step_ms` gesetzt, unterstützen die Tilt-Buttons (`open_cover_tilt` / `close_cover_tilt`) das schrittweise Verstellen der Lamellen über einen Start-Impuls gefolgt von einem Stopp-Impuls nach `tilt_step_ms` (ohne Positionsslider).
+3. **Cover-Logik & Lamellen-Tippbetrieb:** `up_marker` und `down_marker` senden nur kurze Impulse (`pulse_ms`), weil das PD-Programm die Selbsthaltung übernimmt. Ein erneuter Impuls auf die aktive Richtung stoppt den Motor. Ist `tilt_step_ms` gesetzt, unterstützen die Tilt-Buttons (`open_cover_tilt` / `close_cover_tilt`) das schrittweise Verstellen der Lamellen über einen Start-Impuls gefolgt von einem Stopp-Impuls nach `tilt_step_ms`.
 4. **Einstellungsmerker (`number`):** Werte wie Nachlaufzeiten (`M101`, `SM...`) oder Schwellwerte werden über `number`-Entitäten lesbar und schreibbar (`WRITE_BYTE` / `WRITE_WORD`), unabhängig davon, ob die Logik auf dem IP-Master oder in Home Assistant läuft.
 5. **Enable- & Fault-Marker:** Werden intern ausgewertet (`enable_marker == 0` oder `fault_marker == 1` → Entität wird `unavailable` mit Diagnose-Attribut).
 6. **NetworkError:** Wird als globaler Diagnose-`binary_sensor` pro IP-Master abgebildet.
