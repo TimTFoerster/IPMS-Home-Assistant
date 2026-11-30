@@ -8,16 +8,13 @@ Alpha-Version! Es können noch Fehler auftreten und es wurden noch nicht alle Fu
 ## Installation & Einrichtung
 
 ### 1. Integration installieren
-* **Über HACS (empfohlen):**
-  1. Öffne in Home Assistant **HACS → Integrationen → Drei-Punkte-Menü (oben rechts) → Benutzerdefinierte Repositories**.
-  2. Füge die URL dieses GitHub-Repositories mit der Kategorie **Integration** hinzu und installiere **ISYGLT IPMS**.
+  1. Öffne in Home Assistant **Einstellungen → Marketplace**.
+  2. Klicke oben rechts auf "Über Link hinzufügen"
+  2. Füge die URL dieses GitHub-Repositories mit der Kategorie **Integration** ein und installiere **ISYGLT IPMS**.
   3. Starte Home Assistant neu.
-* **Manuell:**
-  1. Kopiere den Ordner `custom_components/isyglt_ipms` in das Verzeichnis `config/custom_components/` deiner Home-Assistant-Installation.
-  2. Starte Home Assistant neu.
 
 ### 2. Anlagen-Manifest ablegen
-1. Erstelle oder generiere die Manifest-Datei (z. B. `anlage.yaml` oder `anlage.json`) mit allen Räumen (`locations`) und Entitäten (`entities`).
+1. Erstelle die Manifest-Datei (z. B. `anlage.yaml` oder `anlage.json`) mit allen Räumen (`locations`) und Entitäten (`entities`). Alternativ kannst du die bestehende `anlage.example.yaml` Beispiel-Datei bearbeiten.
 2. Lege die Datei im Home-Assistant-Konfigurationsverzeichnis ab, z. B. unter `/config/isyglt/anlage.yaml`. (Installiere File Editor oder Studio Code Server App, um auf Dateien zuzugreifen.)
 
 ### 3. Integration in Home Assistant hinzufügen
@@ -40,8 +37,6 @@ Jeder Config Entry verwaltet genau einen IP-Master. Die IP-Adresse gehört zum I
 * Protokoll `http://`, Host `192.168.178.71`, Port `8080`, Alias `IPM1`, Manifest `isyglt/ipm1_eg.yaml`
 * Protokoll `http://`, Host `192.168.178.71`, Port `8080`, Alias `IPM2`, Manifest `isyglt/ipm2_og.yaml`
 
-Die Config Entries haben getrennte Coordinators und werden anhand der Kombination aus Server-URL und Alias eindeutig erkannt; Areas mit gleichem Namen werden gemeinsam genutzt. Die `master.alias`-Angabe und alle Marker-Präfixe eines Manifests müssen zum jeweiligen Config Entry passen.
-
 Jeder Eintrag unter `locations` benötigt `id` und `room`; `room` ist direkt der Home-Assistant-Bereichsname. `floor` wird als Home-Assistant-Etage angelegt und dem Bereich zugewiesen. Raum-Icons werden anhand gängiger deutscher und englischer Raumnamen automatisch als Material Design Icons ausgewählt (z. B. Wohnzimmer → Sofa, Bad → Dusche, Küche → Kochmütze); unbekannte Räume erhalten ein allgemeines Haus-Icon. Etagen wie EG/OG erhalten automatisch passende Level und Icons. `floor_level`, `icon` und `floor_icon` können diese Automatik im Manifest überschreiben. Bestehende Bereiche werden wiederverwendet und der Etage zugeordnet; vorhandene, manuell gesetzte Icons bleiben erhalten.
 
 ## Nutzung & Bedienung
@@ -61,50 +56,6 @@ Jeder Eintrag unter `locations` benötigt `id` und `room`; `room` ist direkt der
   * Ist ein `enable_marker` auf `0` (gesperrt) oder ein `fault_marker` auf `1` (Störung), wird die betroffene Entität in Home Assistant automatisch als `nicht verfügbar` markiert und der Grund in den Entitäts-Attributen angezeigt.
   * Der globale Diagnose-Sensor `binary_sensor.<master>_verbindung` meldet Verbindungs- oder Zyklusprobleme des IP-Masters.
 
-<!-- ha-marketplace:exclude-start -->
----
-
-## IPMS HTTP-API Kurzreferenz
-
-### A. Zustände gebündelt auslesen: `POST /ipms/jsonpooldata`
-* **Header:** `Content-Type: application/json`
-* **Request-Body:**
-  ```json
-  {
-    "reqDataSet": [
-      { "masterMarker": "IPM1:NA64.1", "valueType": "BIT", "length": 1 },
-      { "masterMarker": "IPM1:M56", "valueType": "BYTE", "length": 1 }
-    ]
-  }
-  ```
-* **Response-Body:**
-  ```json
-  {
-    "poolStatus": "OK",
-    "id": "0",
-    "dataItems": [
-      { "m": "IPM1:NA64.1", "v": "1", "av": null },
-      { "m": "IPM1:M56", "v": "180", "av": null }
-    ],
-    "masterCycleSet": { "IPM001": 31766 }
-  }
-  ```
-
-### B. Befehle senden: `POST /ipms/ajaxcmdproxy?$MCRQC$=1`
-* **Wichtig:** Der Query-Parameter `?$MCRQC$=1` in der URL ist zwingend. Fehlt er, antwortet Jetty still mit HTTP `200` und `Content-Length: 0`.
-* **Header:** `Content-Type: application/x-www-form-urlencoded`
-* **Body-Parameter:** `CMD`, `ID` (laufende Ganzzahl), `MARKER` (z. B. `IPM1:NA64.1` oder `IPM1:M56`), `VALUE` (Pflicht-Ganzzahl, z. B. `1` bei Bit-Befehlen oder `0..255` bei `WRITE_BYTE`).
-* **Unterstützte Kommandos:**
-  * `SET_BIT_SWITCH` (`VALUE=1`) — Bit setzen / einschalten
-  * `CLR_BIT_SWITCH` (`VALUE=1`) — Bit löschen / ausschalten
-  * `SET_BIT_PUSHBUTTON` (`VALUE=1`) / `CLR_BIT_PUSHBUTTON` (`VALUE=1`) — Taster-Impuls
-  * `WRITE_BYTE` (`VALUE=0..255`) — Byte-Wert schreiben (Dimmer, TW, RGB/RGBW, Parameter/Einstellungen)
-  * `WRITE_WORD` (`VALUE=0..65535`) — 16-Bit-Wert schreiben (für `word` / `signed_word` Einstellungen)
-* **Response-Header:** `$PROXY_RESPONSE$: OK` und `$MASTER_RESPONSE$: 1,4,1,0,36589`.
-
----
-
-<!-- ha-marketplace:exclude-end -->
 ## Vollständiges Manifest-Beispiel (`anlage.yaml`)
 
 ```yaml
@@ -269,14 +220,14 @@ device_groups:
 <!-- ha-marketplace:exclude-start -->
 ## Weitere Infos
 
-1. **Kein langer Tastendruck / kein Hold:** Szenen werden über native Home-Assistant-Szenen gelöst, gemeinsames Heller/Dunkler über native HA-Lichtgruppen (`light` Group).
+1. **Kein langer Tastendruck:** Szenen werden über native Home-Assistant-Szenen gelöst, gemeinsames Heller/Dunkler über native HA-Lichtgruppen (`light` Group).
 2. **Reine Byte-Dimmer:** Dimmer benötigen im PD-Programm kein zusätzliches Rückmelde- oder Schaltbit. Ausschalten schreibt `0` (`WRITE_BYTE`), Einschalten ohne Helligkeitsangabe stellt den letzten gemerkten Wert > 0 (oder `default_brightness`) wieder her.
 3. **Cover-Logik & Lamellen-Tippbetrieb:** `up_marker` und `down_marker` senden nur kurze Impulse (`pulse_ms`), weil das PD-Programm die Selbsthaltung übernimmt. Ein erneuter Impuls auf die aktive Richtung stoppt den Motor. Ist `tilt_step_ms` gesetzt, unterstützen die Tilt-Buttons (`open_cover_tilt` / `close_cover_tilt`) das schrittweise Verstellen der Lamellen über einen Start-Impuls gefolgt von einem Stopp-Impuls nach `tilt_step_ms`.
 4. **Einstellungsmerker (`number`):** Werte wie Nachlaufzeiten (`M101`, `SM...`) oder Schwellwerte werden über `number`-Entitäten lesbar und schreibbar (`WRITE_BYTE` / `WRITE_WORD`), unabhängig davon, ob die Logik auf dem IP-Master oder in Home Assistant läuft.
 5. **Enable- & Fault-Marker:** Werden intern ausgewertet (`enable_marker == 0` oder `fault_marker == 1` → Entität wird `unavailable` mit Diagnose-Attribut).
 6. **NetworkError:** Wird als globaler Diagnose-`binary_sensor` pro IP-Master abgebildet.
 
-## 5. Beispielmanifest & Tests
+## Beispielmanifest & Tests
 
 Ein vollständiges Beispielmanifest mit allen unterstützten Plattformen liegt unter
 [examples/anlage.example.yaml](examples/anlage.example.yaml). Die Integrationstests
