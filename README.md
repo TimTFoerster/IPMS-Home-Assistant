@@ -2,6 +2,9 @@
 
 Diese Home-Assistant-Integration bindet ISYGLT-Gebäudeautomationsanlagen direkt über die lokale HTTP-API des ISYGLT IPMS-Servers (Jetty, Standard-Port `8080`) an. Sie wird über ein YAML/JSON-Anlagenmanifest konfiguriert.
 
+## Aktuelle Hinweise
+Alpha-Version! Es können noch Fehler auftreten und es wurden noch nicht alle Funktionen getestet. `climate`-Entity funktioniert noch nicht vollständig.
+
 ## Installation & Einrichtung
 
 ### 1. Integration installieren
@@ -59,22 +62,6 @@ Jeder Eintrag unter `locations` benötigt `id` und `room`; `room` ist direkt der
   * Der globale Diagnose-Sensor `binary_sensor.<master>_verbindung` meldet Verbindungs- oder Zyklusprobleme des IP-Masters.
 
 <!-- ha-marketplace:exclude-start -->
-## Architektur & System
-
-```text
-[anlage.yaml]
-          │
-          ▼
-[custom_components/isyglt_ipms]
-  ├── Config Flow (Host, Port, Master-Alias, Pfad zur anlage.yaml)
-  ├── Area Sync (legt Gebäude/Stockwerk/Raum als HA-Areas an)
-  ├── DataUpdateCoordinator (1x Batch-Poll /ipms/jsonpooldata + Sofort-Refresh)
-  └── Plattformen: light, switch, cover, button, number, climate, sensor, binary_sensor
-          │
-          ▼
-[ISYGLT IPMS HTTP API (Port 8080)]
-```
-
 ---
 
 ## IPMS HTTP-API Kurzreferenz
@@ -279,9 +266,8 @@ device_groups:
     # platform, device_class und mode akzeptieren jeweils einen String oder eine Liste.
 ```
 
----
 <!-- ha-marketplace:exclude-start -->
-## Design-Leitlinien für die Implementierung
+## Weitere Infos
 
 1. **Kein langer Tastendruck / kein Hold:** Szenen werden über native Home-Assistant-Szenen gelöst, gemeinsames Heller/Dunkler über native HA-Lichtgruppen (`light` Group).
 2. **Reine Byte-Dimmer:** Dimmer benötigen im PD-Programm kein zusätzliches Rückmelde- oder Schaltbit. Ausschalten schreibt `0` (`WRITE_BYTE`), Einschalten ohne Helligkeitsangabe stellt den letzten gemerkten Wert > 0 (oder `default_brightness`) wieder her.
@@ -297,3 +283,6 @@ Ein vollständiges Beispielmanifest mit allen unterstützten Plattformen liegt u
 können mit `pip install -r requirements-test.txt` und anschließend
 `python -m pytest -q` ausgeführt werden.
 <!-- ha-marketplace:exclude-end -->
+
+## Hinweise KI-Nutzung
+Die Integration wurde mithilfe von GitHub Copilot entwickelt. 
