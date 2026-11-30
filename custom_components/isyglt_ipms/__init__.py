@@ -79,11 +79,7 @@ async def _async_create_areas(
     areas = area_registry.async_get(hass)
     floors = floor_registry.async_get(hass)
     for location in manifest.get("locations", []):
-        area_name = _area_name(location)
-        if not area_name:
-            raise ConfigEntryError(
-                f"Location {location.get('id', '<unknown>')} must define room or name"
-            )
+        area_name = location["room"]
         floor_name = location.get("floor")
         floor = None
         if floor_name:
@@ -110,13 +106,6 @@ async def _async_create_areas(
                     floors.async_update(floor.floor_id, **floor_updates)
 
         area = areas.async_get_area_by_name(area_name)
-        if area is None:
-            legacy_name = location.get("name")
-            if legacy_name and legacy_name != area_name:
-                area = areas.async_get_area_by_name(legacy_name)
-                if area is not None:
-                    area = areas.async_update(area.id, name=area_name)
-
         configured_area_icon = location.get("icon")
         area_icon = configured_area_icon or _default_area_icon(area_name)
         floor_id = floor.floor_id if floor is not None else None
@@ -147,16 +136,11 @@ def _area_ids(hass: HomeAssistant, manifest: dict[str, Any]) -> dict[str, str]:
     registry = area_registry.async_get(hass)
     result: dict[str, str] = {}
     for location in manifest.get("locations", []):
-        area_name = _area_name(location)
+        area_name = location["room"]
         area = registry.async_get_area_by_name(area_name)
         if area is not None:
             result[location["id"]] = area.id
     return result
-
-
-def _area_name(location: dict[str, Any]) -> str | None:
-    """Prefer the room name so floor prefixes remain floor metadata."""
-    return location.get("room") or location.get("name")
 
 
 def _default_floor_level(floor_name: str) -> int | None:

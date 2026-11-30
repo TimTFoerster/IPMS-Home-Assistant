@@ -60,7 +60,7 @@ class IsygltEntity(CoordinatorEntity[IsygltDataUpdateCoordinator]):
             ),
             None,
         )
-        location_name = (location or {}).get("room") or (location or {}).get("name")
+        location_name = (location or {}).get("room")
         master_alias = coordinator.master.get("alias", "")
         ipms_url = coordinator.master.get(CONF_IPMS_URL, "")
         master_device_identifier = (

@@ -292,6 +292,18 @@ def test_manifest_master_validation_prevents_cross_master_markers() -> None:
         )
 
 
+def test_manifest_location_requires_room_without_name_fallback() -> None:
+    with pytest.raises(ConfigEntryError, match="must define a non-empty room"):
+        _validate_manifest(
+            {
+                "schema_version": 1,
+                "master": {},
+                "locations": [{"id": "living_room", "name": "Living room"}],
+                "entities": [],
+            }
+        )
+
+
 def test_config_entry_unique_ids_allow_multiple_masters_on_one_server() -> None:
     first = _config_entry_unique_id("http://192.168.178.71:8080", "IPM1")
     assert first == "http://192.168.178.71:8080/ipms#IPM1"
@@ -424,7 +436,6 @@ def test_two_config_entries_keep_coordinators_independent_and_share_areas(
             "locations": [
                 {
                     "id": "eg_wz",
-                    "name": "EG Wohnzimmer",
                     "room": "Wohnzimmer",
                     "floor": "EG",
                     "floor_level": 0,
@@ -437,7 +448,6 @@ def test_two_config_entries_keep_coordinators_independent_and_share_areas(
             "locations": [
                 {
                     "id": "og_wz",
-                    "name": "Wohnzimmer",
                     "room": "Wohnzimmer",
                     "floor": "EG",
                     "floor_level": 0,
@@ -477,13 +487,13 @@ def test_two_config_entries_keep_coordinators_independent_and_share_areas(
 
     class FakeAreaRegistry:
         def __init__(self) -> None:
-            legacy_area = SimpleNamespace(
-                id="legacy_area",
-                name="EG Wohnzimmer",
+            existing_area = SimpleNamespace(
+                id="existing_area",
+                name="Wohnzimmer",
                 icon=None,
                 floor_id=None,
             )
-            self.areas: dict[str, Any] = {"EG Wohnzimmer": legacy_area}
+            self.areas: dict[str, Any] = {"Wohnzimmer": existing_area}
 
         def async_get_area_by_name(self, name: str) -> Any:
             return self.areas.get(name)
@@ -591,8 +601,8 @@ def test_two_config_entries_keep_coordinators_independent_and_share_areas(
         assert first["api"].base_url == "http://192.168.178.71:8080/ipms"
         assert second["api"].base_url == "http://192.168.178.71:8080/ipms"
         assert first["areas"]["eg_wz"] == second["areas"]["og_wz"]
-        assert first["areas"]["eg_wz"] == "legacy_area"
-        assert "EG Wohnzimmer" not in area_registry.areas
+        assert first["areas"]["eg_wz"] == "existing_area"
+        assert list(area_registry.areas) == ["Wohnzimmer"]
         assert area_registry.areas["Wohnzimmer"].floor_id == "floor_EG"
         assert area_registry.areas["Wohnzimmer"].icon == "mdi:sofa"
         assert floor_registry.floors["EG"].level == 0

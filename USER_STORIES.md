@@ -80,7 +80,7 @@ Diese User Stories definieren die schrittweise Umsetzung der Home Assistant Cust
 
 **Akzeptanzkriterien:**
 
-* Beim Setup wird `room` als Area-Name bevorzugt (`EG Wohnzimmer` wird `Wohnzimmer`); `floor` wird als Home-Assistant-Etage angelegt und zugewiesen. Bestehende Areas werden wiederverwendet und in die konfigurierte Etage integriert.
+* Beim Setup wird das erforderliche Feld `room` als Area-Name verwendet; `floor` wird als Home-Assistant-Etage angelegt und zugewiesen. Bestehende Areas werden wiederverwendet und in die konfigurierte Etage integriert.
 * Raum-Icons werden anhand des Raumnamens automatisch als MDI-Icons gesetzt; unbekannte Namen erhalten ein allgemeines Haus-Icon. `icon` und `floor_icon` können die automatische Auswahl überschreiben. Übliche Etagen wie EG und OG erhalten passende Standard-Icons und Level.
 * Entitäten werden über `device_registry` / `entity_registry` ihrem `location_id`-Bereich zugeordnet.
 
@@ -122,11 +122,11 @@ Diese User Stories definieren die schrittweise Umsetzung der Home Assistant Cust
 
 * `number.py` erzeugt `NumberEntity`-Entitäten (Standard `EntityCategory.CONFIG`, `NumberMode.BOX` oder `SLIDER`), liest den aktuellen Wert (`mode`: `byte` [Default] | `signed_byte` | `word` | `signed_word`, optional mit `scale`/`offset`) und schreibt Änderungen per `WRITE_BYTE` bzw. `WRITE_WORD` innerhalb von `min_value`..`max_value` (mit `step` und `unit_of_measurement`).
 
-### US-08: Rollladen, Markisen, Leinwände & Raffstores (`cover.py`)
+### US-08: Rollladen, Markisen, Leinwände & Jalousies (`cover.py`)
 
 **Als** Nutzer
-**möchte ich** Rollladen, Markisen und Leinwände über kurze Impulse für die PD-Selbsthaltung fahren und stoppen sowie bei Raffstores die Lamellen schrittweise verstellen können,
-**damit** die Verriegelungs- und Laufzeitlogik im PD-Programm unverändert genutzt wird und Raffstore-Lamellen intuitiv kippbar sind.
+**möchte ich** Rollladen, Markisen und Leinwände über kurze Impulse für die PD-Selbsthaltung fahren und stoppen sowie bei Jalousies die Lamellen schrittweise verstellen können,
+**damit** die Verriegelungs- und Laufzeitlogik im PD-Programm unverändert genutzt wird und Jalousie-Lamellen intuitiv kippbar sind.
 
 **Akzeptanzkriterien:**
 

@@ -185,11 +185,11 @@ def _validate_manifest(manifest: Any) -> None:
                 f"Manifest contains duplicate location id {location['id']!r}"
             )
         location_ids.add(location["id"])
-        if not (location.get("name") or location.get("room")):
+        if not isinstance(location.get("room"), str) or not location["room"]:
             raise ConfigEntryError(
-                f"Location {location['id']!r} must define name or room"
+                f"Location {location['id']!r} must define a non-empty room"
             )
-        for field in ("name", "room", "building", "floor", "icon", "floor_icon"):
+        for field in ("room", "building", "floor", "icon", "floor_icon"):
             value = location.get(field)
             if value is not None and not isinstance(value, str):
                 raise ConfigEntryError(
