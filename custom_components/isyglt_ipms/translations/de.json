@@ -25,7 +25,8 @@
       "invalid_ipms_response": "Der IPMS-Server wurde erreicht, hat aber eine ungültige Antwort geliefert.",
       "invalid_connection_settings": "Verbindungsdaten ungültig. Protokoll muss http:// oder https:// sein; Host, Port und API-Pfad prüfen.",
       "manifest_not_found": "Manifestdatei nicht gefunden. Prüfe Pfad und Dateinamen im Home-Assistant-Konfigurationsordner.",
-      "invalid_manifest": "Manifestdatei ist vorhanden, aber fehlerhaft oder enthält nicht passende Master-/Marker-Daten."
+      "invalid_manifest": "Manifestdatei ist vorhanden, aber fehlerhaft oder enthält nicht passende Master-/Marker-Daten.",
+      "master_not_found": "Der IPMS-Server antwortet, hat aber keine Daten für diesen Master. Prüfe den Master-Alias (z. B. IPM1) und ob der Master mit dem IPMS verbunden ist."
     },
     "abort": {
       "already_configured": "Dieser IPMS-Master ist bereits eingerichtet."
@@ -58,7 +59,8 @@
       "invalid_connection_settings": "Verbindungsdaten ungültig. Protokoll muss http:// oder https:// sein; Host, Port und API-Pfad prüfen.",
       "manifest_not_found": "Manifestdatei nicht gefunden. Prüfe Pfad und Dateinamen im Home-Assistant-Konfigurationsordner.",
       "invalid_manifest": "Manifestdatei ist vorhanden, aber fehlerhaft oder enthält nicht passende Master-/Marker-Daten.",
-      "already_configured": "Dieser IP-Master ist mit diesen Verbindungsdaten bereits eingerichtet."
+      "already_configured": "Dieser IP-Master ist mit diesen Verbindungsdaten bereits eingerichtet.",
+      "master_not_found": "Der IPMS-Server antwortet, hat aber keine Daten für diesen Master. Prüfe den Master-Alias (z. B. IPM1) und ob der Master mit dem IPMS verbunden ist."
     }
   }
 }

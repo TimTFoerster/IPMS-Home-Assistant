@@ -167,6 +167,7 @@ entities:
     name: "Nachlaufzeit BWM Bad"
     platform: "number"
     mode: "byte"                       # optional: byte (Default) | word | signed_byte | signed_word
+                                       # word: marker = High-Byte (z. B. M120), Low-Byte ist der Folgemerker (M121)
     entity_category: "config"
     location_id: "wohnhaus_og_bad"
     marker: "IPM1:M101"
@@ -227,8 +228,7 @@ entities:
     device_class: "illuminance"
     unit_of_measurement: "lx"
     location_id: "wohnhaus_eg_wz"
-    high_marker: "IPM1:NE50"
-    low_marker: "IPM1:NE51"
+    state_marker: "IPM1:NE50"                  # High-Byte, Low-Byte = NE51
 
   - id: "eg_wz_bwm"
     name: "Bewegungsmelder Wohnzimmer"
@@ -255,7 +255,9 @@ device_groups:
 3. **Cover-Logik & Lamellen-Tippbetrieb:** `up_marker` und `down_marker` senden nur kurze Impulse (`pulse_ms`), weil das PD-Programm die Selbsthaltung übernimmt. Ein erneuter Impuls auf die aktive Richtung stoppt den Motor. Ist `tilt_step_ms` gesetzt, unterstützen die Tilt-Buttons (`open_cover_tilt` / `close_cover_tilt`) das schrittweise Verstellen der Lamellen über einen Start-Impuls gefolgt von einem Stopp-Impuls nach `tilt_step_ms`.
 4. **Einstellungsmerker (`number`):** Werte wie Nachlaufzeiten (`M101`, `SM...`) oder Schwellwerte werden über `number`-Entitäten lesbar und schreibbar (`WRITE_BYTE` / `WRITE_WORD`), unabhängig davon, ob die Logik auf dem IP-Master oder in Home Assistant läuft.
 5. **Enable- & Fault-Marker:** Werden intern ausgewertet (`enable_marker == 0` oder `fault_marker == 1` → Entität wird `unavailable` mit Diagnose-Attribut).
-6. **NetworkError:** Wird als globaler Diagnose-`binary_sensor` pro IP-Master abgebildet.
+6. **NetworkError:** Wird als globaler Diagnose-`binary_sensor` pro IP-Master abgebildet. Antwortet der IPMS-Server, hat aber keine Daten für den Master (`poolStatus: NO_LABELSET_DATA`, z. B. Master nicht verbunden), bleibt die Integration geladen, der Sensor ist `aus` und alle Entitäten des Masters sind `unavailable`, bis wieder Daten kommen.
+7. **Bit-Merker brauchen die Bitnummer:** Felder, die ein einzelnes Bit lesen oder schalten (`state_marker` von Schaltern, `command_marker`, `up_marker`, `enable_marker` …), müssen die Form `IPM1:NE16.3` haben. Ohne `.n` liefert der IPMS beim Lesen `ERROR`, deshalb lehnt die Manifestprüfung das ab.
+8. **Virtuelle Master (`IPV…`):** werden unterstützt. Ihr Zykluszähler ändert sich nur bei Schreibzugriffen, deshalb gilt ein virtueller Master als online, solange der IPMS Daten liefert.
 
 ## Beispielmanifest & Tests
 

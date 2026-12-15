@@ -15,8 +15,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, DEFAULT_PULSE_MS
-from .entity import IsygltEntity
+from .const import DEFAULT_PULSE_MS
+from .entity import IsygltEntity, manifest_entities
 
 
 async def async_setup_entry(
@@ -24,13 +24,8 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up configured covers."""
-    data = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities(
-        IsygltCover(data["coordinator"], config, data["areas"])
-        for config in data["manifest"]["entities"]
-        if config["platform"] == "cover"
-    )
+    """Set up the manifest's cover entities."""
+    async_add_entities(manifest_entities(hass, entry, "cover", IsygltCover))
 
 
 class IsygltCover(IsygltEntity, CoverEntity):
@@ -86,10 +81,11 @@ class IsygltCover(IsygltEntity, CoverEntity):
         stop is refused when neither the moving markers nor the last command
         identify the running direction.
         """
+        if self._moving_markers_report_idle():
+            # The cover stands; a pulse in the last direction would start it.
+            return
         direction = self._moving_direction() or self._last_direction
         if direction is None:
-            if self._moving_markers_report_idle():
-                return
             raise HomeAssistantError(
                 f"Cannot stop {self.entity_id or self.entity_config.get('id')}: "
                 "the direction of travel is unknown"

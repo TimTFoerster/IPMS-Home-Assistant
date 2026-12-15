@@ -14,8 +14,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
-from .entity import IsygltEntity
+from .entity import IsygltEntity, manifest_entities
 from .numeric import decode_numeric, encode_numeric, scaled_value
 
 _DEFAULTS = {
@@ -33,13 +32,8 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up configured numeric parameters."""
-    data = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities(
-        IsygltNumber(data["coordinator"], config, data["areas"])
-        for config in data["manifest"]["entities"]
-        if config["platform"] == "number"
-    )
+    """Set up the manifest's number entities."""
+    async_add_entities(manifest_entities(hass, entry, "number", IsygltNumber))
 
 
 class IsygltNumber(IsygltEntity, NumberEntity):

@@ -20,8 +20,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
-from .entity import IsygltEntity
+from .entity import IsygltEntity, manifest_entities
 from .numeric import decode_numeric, encode_numeric, scaled_value
 
 DEFAULT_CLIMATE_MODE = "signed_byte"
@@ -34,13 +33,8 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up configured climate entities."""
-    data = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities(
-        IsygltClimate(data["coordinator"], config, data["areas"])
-        for config in data["manifest"]["entities"]
-        if config["platform"] == "climate"
-    )
+    """Set up the manifest's climate entities."""
+    async_add_entities(manifest_entities(hass, entry, "climate", IsygltClimate))
 
 
 class IsygltClimate(IsygltEntity, ClimateEntity):

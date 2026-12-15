@@ -16,8 +16,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
-from .entity import IsygltEntity
+from .entity import IsygltEntity, manifest_entities
 
 
 async def async_setup_entry(
@@ -25,13 +24,8 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up configured lights."""
-    data = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities(
-        IsygltLight(data["coordinator"], config, data["areas"])
-        for config in data["manifest"]["entities"]
-        if config["platform"] == "light"
-    )
+    """Set up the manifest's light entities."""
+    async_add_entities(manifest_entities(hass, entry, "light", IsygltLight))
 
 
 class IsygltLight(IsygltEntity, LightEntity):

@@ -18,7 +18,6 @@ from custom_components.isyglt_ipms.const import (
     CONF_IPMS_HOST,
     CONF_IPMS_PORT,
     CONF_IPMS_SCHEME,
-    CONF_IPMS_URL,
     CONF_MANIFEST_PATH,
     CONF_MASTER_ALIAS,
     CONF_PULSE_MS,
@@ -45,6 +44,8 @@ INITIAL_STATE: dict[str, int] = {
     "IPM1:M49": 0,  # .2 whirlpool switch off
     "IPM1:NA73": 0,  # cover moving bits
     "IPM1:M101": 15,  # BWM follow-up time (number)
+    "IPM1:M120": 1,  # shutter run time word, high byte
+    "IPM1:M121": 44,  # ... low byte -> 300
     "IPM1:M96": 21,  # climate current temperature
     "IPM1:M92": 22,  # climate target temperature
     "IPM1:NE1": 0b0000_0001,  # .1 comfort preset on
@@ -71,11 +72,15 @@ def entry_data(server: MockIpmsServer, **overrides: Any) -> dict[str, Any]:
         CONF_PULSE_MS: PULSE_MS,
     }
     data.update(overrides)
-    data[CONF_IPMS_URL] = (
+    return data
+
+
+def entry_url(data: dict[str, Any]) -> str:
+    """Return the normalized IPMS URL of config entry data."""
+    return (
         f"http://{data[CONF_IPMS_HOST]}:{data[CONF_IPMS_PORT]}"
         f"{data[CONF_IPMS_API_PATH]}"
     )
-    return data
 
 
 @pytest.fixture
@@ -110,7 +115,7 @@ def config_entry(
         domain=DOMAIN,
         title=ipms_server.master_alias,
         data=data,
-        unique_id=f"{data[CONF_IPMS_URL]}#{ipms_server.master_alias}",
+        unique_id=f"{entry_url(data)}#{ipms_server.master_alias}",
     )
     entry.add_to_hass(hass)
     return entry

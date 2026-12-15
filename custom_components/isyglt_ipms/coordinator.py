@@ -15,7 +15,13 @@ from homeassistant.helpers.update_coordinator import (
     UpdateFailed,
 )
 
-from .api import IsygltApiClient, IsygltApiError
+from .api import (
+    IsygltApiClient,
+    IsygltApiError,
+    bit_command,
+    is_virtual_master,
+    master_cycle_key,
+)
 from .const import DEFAULT_PULSE_MS, DEFAULT_SCAN_INTERVAL
 
 _BIT_FIELDS = {
@@ -28,8 +34,8 @@ _BIT_FIELDS = {
 }
 
 
-def _numeric_value_type(mode: str | None) -> str:
-    """Return the pool value type for a single numeric marker."""
+def _numeric_pool_type(mode: str | None) -> str:
+    """Return the jsonpooldata valueType for a byte or word numeric mode."""
     return "WORD" if mode in ("word", "signed_word") else "BYTE"
 
 
@@ -51,7 +57,11 @@ class IsygltDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.master_online = False
         self._last_cycle: Any = None
         self._unchanged_cycles = 0
-        self._cycle_key = self._master_cycle_key(master.get("alias", ""))
+        alias = master.get("alias", "")
+        self._cycle_key = master_cycle_key(alias)
+        # A virtual master's cycle only advances on writes, so a constant
+        # counter does not mean it is offline.
+        self._watch_cycle = not is_virtual_master(alias)
         self._refresh_lock = asyncio.Lock()
         self._marker_command_locks: dict[str, asyncio.Lock] = {}
         self._optimistic_states: dict[str, tuple[int, float | None, int]] = {}
@@ -105,15 +115,9 @@ class IsygltDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     }
                 )
             elif platform == "number":
-                fields["marker"] = _numeric_value_type(mode)
+                fields["marker"] = _numeric_pool_type(mode)
             elif platform == "sensor":
-                fields.update(
-                    {
-                        "state_marker": _numeric_value_type(mode),
-                        "high_marker": "BYTE",
-                        "low_marker": "BYTE",
-                    }
-                )
+                fields["state_marker"] = _numeric_pool_type(mode)
             elif platform == "climate":
                 fields.update(
                     {
@@ -143,13 +147,6 @@ class IsygltDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 markers[marker] = value_type
         return list(markers.items())
 
-    @staticmethod
-    def _master_cycle_key(alias: str) -> str:
-        """Translate an alias such as IPM1 into its cycle-set key IPM001."""
-        if alias.startswith("IPM") and alias[3:].isdigit():
-            return f"IPM{int(alias[3:]):03d}"
-        return alias
-
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch all configured entity markers in one batch."""
         try:
@@ -159,10 +156,12 @@ class IsygltDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.master_online = False
             raise UpdateFailed(str(err)) from err
 
-        cycle_set = result.get("masterCycleSet") or {}
-        cycle = cycle_set.get(self._cycle_key)
-        if result.get("poolStatus") == "COMM_ERROR" or cycle is None:
+        cycle = (result.get("masterCycleSet") or {}).get(self._cycle_key)
+        if result.get("poolStatus") != "OK" or cycle is None:
+            # NO_LABELSET_DATA: IPMS answers but has no data for this master.
             self.master_online = False
+        elif not self._watch_cycle:
+            self.master_online = True
         else:
             if cycle == self._last_cycle:
                 self._unchanged_cycles += 1
@@ -289,11 +288,11 @@ class IsygltDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         optimistic_marker: str | None = None,
     ) -> None:
         """Write a bit, update its optimistic state, and refresh the pool."""
-        command = "SET_BIT_SWITCH" if value else "CLR_BIT_SWITCH"
+        cmd, command_value = bit_command(marker, value)
         await self._async_write_marker(
-            command,
+            cmd,
             marker,
-            1,
+            command_value,
             optimistic_marker=optimistic_marker,
             optimistic_value=int(value),
         )

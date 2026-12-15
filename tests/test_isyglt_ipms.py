@@ -26,6 +26,8 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 import custom_components.isyglt_ipms as integration
 from custom_components.isyglt_ipms import _default_area_icon, _default_floor_icon
 from custom_components.isyglt_ipms.api import (
+    bit_command,
+    master_cycle_key,
     IsygltApiClient,
     IsygltCommandError,
     IsygltConnectionError,
@@ -202,6 +204,7 @@ def _optimistic_coordinator(api: Any, *, hold_seconds: float = 1.0) -> Any:
     coordinator._optimistic_hold_seconds = hold_seconds
     coordinator.master = {"pulse_ms": DEFAULT_PULSE_MS}
     coordinator._refresh_lock = asyncio.Lock()
+    coordinator._watch_cycle = True
     coordinator.async_update_listeners = lambda: None
 
     async def request_refresh() -> None:
@@ -340,22 +343,24 @@ def test_floor_icons_are_selected_automatically() -> None:
     assert _default_floor_icon("Keller") == "mdi:home-floor-negative-1"
 
 
-def test_options_override_connection_fields_and_legacy_entries_are_supported() -> None:
-    legacy_entry = SimpleNamespace(
+def test_options_override_connection_fields() -> None:
+    entry = SimpleNamespace(
         data={
-            "ipms_url": "https://192.168.178.71:8443/custom/ipms",
+            CONF_IPMS_SCHEME: "https://",
+            CONF_IPMS_HOST: "192.168.178.71",
+            CONF_IPMS_PORT: 8443,
+            CONF_IPMS_API_PATH: "/custom/ipms",
             CONF_MASTER_ALIAS: "IPM1",
             CONF_MANIFEST_PATH: "isyglt/ipm1.yaml",
         },
         options={},
     )
-    legacy_settings = get_config_entry_settings(legacy_entry)
-    assert build_ipms_url(legacy_settings) == (
+    assert build_ipms_url(get_config_entry_settings(entry)) == (
         "https://192.168.178.71:8443/custom/ipms"
     )
 
     updated_entry = SimpleNamespace(
-        data=legacy_entry.data,
+        data=entry.data,
         options={
             CONF_IPMS_SCHEME: "http://",
             CONF_IPMS_HOST: "192.168.178.72",
@@ -632,7 +637,7 @@ async def test_config_flow_connection_check_reads_dummy_marker(
             self, markers: list[tuple[str, str]]
         ) -> dict[str, Any]:
             received_markers.extend(markers)
-            return {}
+            return {"data": {}, "poolStatus": "OK", "masterCycleSet": {"IPM002": 1}}
 
     loaded_paths: list[Path] = []
 
@@ -668,20 +673,11 @@ async def test_config_flow_connection_check_reads_dummy_marker(
     assert api_urls == ["http://host:8080/ipms"]
 
 
-@pytest.mark.parametrize(
-    ("field", "item"),
-    [
-        ("responseDataSet", {"masterMarker": "IPM1:M56", "value": "180"}),
-        ("dataItems", {"m": "IPM1:M56", "v": "180"}),
-        ("responseDataSet", {"m": "IPM1:M56", "v": "180"}),
-        ("dataItems", {"masterMarker": "IPM1:M56", "value": "180"}),
-    ],
-)
-async def test_jsonpooldata_supports_current_and_legacy_response_shapes(
+async def test_jsonpooldata_parses_data_items(
     monkeypatch: pytest.MonkeyPatch,
-    field: str,
-    item: dict[str, str],
 ) -> None:
+    field = "dataItems"
+    item = {"m": "IPM1:M56", "v": "180", "av": None}
     async def run() -> None:
         session = FakeSession()
         session.response.payload = {
@@ -1324,8 +1320,8 @@ async def test_optimistic_state_expires_after_hold_timer() -> None:
     await run()
 
 
-def test_sensor_combines_high_and_low_byte_with_scale() -> None:
-    coordinator = FakeCoordinator({"IPM1:NE50": "1", "IPM1:NE51": "44"})
+def test_word_sensor_applies_scale() -> None:
+    coordinator = FakeCoordinator({"IPM1:NE50": "300"})
     sensor = _entity(
         IsygltSensor,
         coordinator,
@@ -1333,13 +1329,31 @@ def test_sensor_combines_high_and_low_byte_with_scale() -> None:
             "id": "lux",
             "name": "Lux",
             "mode": "word",
-            "high_marker": "IPM1:NE50",
-            "low_marker": "IPM1:NE51",
+            "state_marker": "IPM1:NE50",
             "scale": 0.5,
             "offset": 1,
         },
     )
     assert sensor.native_value == 151.0
+
+
+def test_manifest_rejects_high_and_low_marker() -> None:
+    with pytest.raises(ConfigEntryError, match="mode: word"):
+        _validate_manifest(
+            {
+                "schema_version": 1,
+                "master": {"alias": "IPM1"},
+                "entities": [
+                    {
+                        "id": "lux",
+                        "platform": "sensor",
+                        "mode": "word",
+                        "high_marker": "IPM1:NE50",
+                        "low_marker": "IPM1:NE51",
+                    }
+                ],
+            }
+        )
 
 
 async def test_switch_reads_state_and_writes_command_marker() -> None:
@@ -1800,13 +1814,6 @@ def test_word_markers_are_polled_as_word() -> None:
                 {"id": "s1", "platform": "sensor", "mode": "word", "state_marker": "IPM1:NE30"},
                 {"id": "s2", "platform": "sensor", "mode": "signed_word", "state_marker": "IPM1:NE32"},
                 {"id": "s3", "platform": "sensor", "mode": "signed_byte", "state_marker": "IPM1:NE34"},
-                {
-                    "id": "s4",
-                    "platform": "sensor",
-                    "mode": "word",
-                    "high_marker": "IPM1:NE50",
-                    "low_marker": "IPM1:NE51",
-                },
             ]
         )
     )
@@ -1817,8 +1824,6 @@ def test_word_markers_are_polled_as_word() -> None:
         "IPM1:NE30": "WORD",
         "IPM1:NE32": "WORD",
         "IPM1:NE34": "BYTE",
-        "IPM1:NE50": "BYTE",
-        "IPM1:NE51": "BYTE",
     }
 
 
@@ -1962,3 +1967,185 @@ async def test_cover_stop_uses_moving_marker_over_last_direction() -> None:
     await cover.async_open_cover()
     await cover.async_stop_cover()
     assert coordinator.commands[-1] == ("pulse", "IPM1:NE1.2", DEFAULT_PULSE_MS)
+
+async def test_jsonpooldata_no_labelset_data_without_cycle_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """IPMS sends masterCycleSet null and no items when no marker is readable."""
+    session = FakeSession()
+    session.response.payload = {
+        "poolStatus": "NO_LABELSET_DATA",
+        "id": "0",
+        "dataItems": [],
+        "statusItems": None,
+        "masterCycleSet": None,
+    }
+    monkeypatch.setattr(
+        "custom_components.isyglt_ipms.api.async_get_clientsession",
+        lambda hass: session,
+    )
+    client = IsygltApiClient(object.__new__(HomeAssistant), "http://host/ipms")
+    result = await client.async_read_pool([("IPM1:M56", "BYTE")])
+    assert result == {
+        "data": {},
+        "poolStatus": "NO_LABELSET_DATA",
+        "masterCycleSet": {},
+    }
+
+
+async def test_jsonpooldata_skips_error_items_and_reads_words(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = FakeSession()
+    session.response.payload = {
+        "poolStatus": "OK",
+        "dataItems": [
+            {"m": "IPM1:M56", "v": "ERROR", "av": None},
+            {"m": "IPM1:M120", "v": "300", "av": None},
+        ],
+        "masterCycleSet": {"IPM001": 5},
+    }
+    monkeypatch.setattr(
+        "custom_components.isyglt_ipms.api.async_get_clientsession",
+        lambda hass: session,
+    )
+    client = IsygltApiClient(object.__new__(HomeAssistant), "http://host/ipms")
+    result = await client.async_read_pool([("IPM1:M56", "BYTE"), ("IPM1:M120", "WORD")])
+    assert result["data"] == {"IPM1:M120": "300"}
+    assert session.calls[0][1]["json"]["reqDataSet"][1]["valueType"] == "WORD"
+
+
+@pytest.mark.parametrize(
+    ("headers", "ok"),
+    [
+        ({"$PROXY_RESPONSE$": "OK", "$MASTER_RESPONSE$": "1,4,1,0,36589"}, True),
+        ({"$PROXY_RESPONSE$": "OK"}, True),
+        ({"$PROXY_RESPONSE$": "OK", "$MASTER_RESPONSE$": "0,4,1,0,-1"}, False),
+        (
+            {"$PROXY_RESPONSE$": "OK", "$MASTER_RESPONSE$": "MASTER_PROTOCOLL_ERROR"},
+            False,
+        ),
+        ({"$PROXY_RESPONSE$": "COMM_ERROR"}, False),
+        ({}, False),
+    ],
+)
+async def test_command_checks_proxy_and_master_response(
+    monkeypatch: pytest.MonkeyPatch, headers: dict[str, str], ok: bool
+) -> None:
+    session = FakeSession()
+    session.response.headers = headers
+    monkeypatch.setattr(
+        "custom_components.isyglt_ipms.api.async_get_clientsession",
+        lambda hass: session,
+    )
+    client = IsygltApiClient(object.__new__(HomeAssistant), "http://host/ipms")
+    if ok:
+        await client.async_send_command("WRITE_BYTE", "IPM1:M56", 1)
+    else:
+        with pytest.raises(IsygltCommandError):
+            await client.async_send_command("WRITE_BYTE", "IPM1:M56", 1)
+
+
+@pytest.mark.parametrize(
+    ("marker", "value", "expected"),
+    [
+        ("IPM1:NE16.1", True, ("SET_BIT_SWITCH", 1)),
+        ("IPM1:NE16.3", True, ("SET_BIT_SWITCH", 4)),
+        ("IPV1:M5.8", True, ("SET_BIT_SWITCH", 128)),
+        ("IPM1:NE16.3", False, ("CLR_BIT_SWITCH", 0)),
+    ],
+)
+def test_bit_command_carries_mask_for_virtual_masters(
+    marker: str, value: bool, expected: tuple[str, int]
+) -> None:
+    assert bit_command(marker, value) == expected
+
+
+@pytest.mark.parametrize(
+    ("alias", "key"),
+    [
+        ("IPM1", "IPM001"),
+        ("IPM0", "IPM000"),
+        ("IPM12", "IPM012"),
+        ("IPM123", "IPM123"),
+        ("IPV1", "IPV001"),
+    ],
+)
+def test_master_cycle_key_matches_ipms(alias: str, key: str) -> None:
+    assert master_cycle_key(alias) == key
+
+
+async def test_virtual_master_is_online_with_constant_cycle() -> None:
+    class Api:
+        async def async_read_pool(self, markers: Any) -> dict[str, Any]:
+            return {"masterCycleSet": {"IPV001": 8}, "poolStatus": "OK", "data": {}}
+
+    coordinator = _optimistic_coordinator(Api())
+    coordinator._cycle_key = "IPV001"
+    coordinator._watch_cycle = False
+    coordinator._last_cycle = None
+    coordinator._unchanged_cycles = 0
+    for _ in range(6):
+        await coordinator._async_update_data()
+    assert coordinator.master_online is True
+
+
+def test_word_numbers_and_sensors_poll_as_word() -> None:
+    markers = IsygltDataUpdateCoordinator._collect_markers(
+        [
+            {"id": "a", "platform": "number", "mode": "word", "marker": "IPM1:M120"},
+            {"id": "b", "platform": "number", "marker": "IPM1:M101"},
+            {
+                "id": "c",
+                "platform": "sensor",
+                "mode": "signed_word",
+                "state_marker": "IPM1:NE40",
+            },
+        ]
+    )
+    assert dict(markers) == {
+        "IPM1:M120": "WORD",
+        "IPM1:M101": "BYTE",
+        "IPM1:NE40": "WORD",
+    }
+
+
+@pytest.mark.parametrize(
+    "entity",
+    [
+        {"id": "s", "platform": "switch", "state_marker": "IPM1:M49"},
+        {"id": "b", "platform": "button", "command_marker": "IPM1:NE95"},
+        {
+            "id": "l",
+            "platform": "light",
+            "mode": "dimmer",
+            "brightness_marker": "IPM1:M56",
+            "enable_marker": "IPM1:NE64",
+        },
+    ],
+)
+def test_manifest_requires_bit_number_on_bit_markers(entity: dict[str, Any]) -> None:
+    with pytest.raises(ConfigEntryError, match="single bit"):
+        _validate_manifest(
+            {"schema_version": 1, "master": {"alias": "IPM1"}, "entities": [entity]}
+        )
+
+
+async def test_cover_stop_does_not_restart_a_standing_cover() -> None:
+    """Moving markers report idle: the last direction must not be pulsed."""
+    coordinator = FakeCoordinator({"IPM1:NA1.1": "0", "IPM1:NA1.2": "0"})
+    cover = _entity(
+        IsygltCover,
+        coordinator,
+        {
+            "id": "cover",
+            "name": "Shade",
+            "up_marker": "IPM1:NE1.1",
+            "down_marker": "IPM1:NE1.2",
+            "moving_up_marker": "IPM1:NA1.1",
+            "moving_down_marker": "IPM1:NA1.2",
+        },
+    )
+    await cover.async_close_cover()
+    await cover.async_stop_cover()
+    assert coordinator.commands == [("pulse", "IPM1:NE1.2", DEFAULT_PULSE_MS)]

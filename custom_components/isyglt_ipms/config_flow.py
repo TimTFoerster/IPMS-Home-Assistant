@@ -7,7 +7,6 @@ import errno
 import logging
 import socket
 from typing import Any
-from urllib.parse import urlsplit
 
 import aiohttp
 import voluptuous as vol
@@ -27,7 +26,6 @@ from .const import (
     CONF_IPMS_HOST,
     CONF_IPMS_PORT,
     CONF_IPMS_SCHEME,
-    CONF_IPMS_URL,
     CONF_MANIFEST_PATH,
     CONF_MASTER_ALIAS,
     CONF_PULSE_MS,
@@ -103,23 +101,9 @@ def _config_entry_unique_id(ipms_url: str, master_alias: str) -> str:
     return f"{normalize_ipms_url(ipms_url)}#{master_alias}"
 
 
-def _entry_settings(entry: config_entries.ConfigEntry) -> dict[str, Any]:
-    """Return effective settings, including legacy URL-only config entries."""
+def get_config_entry_settings(entry: config_entries.ConfigEntry) -> dict[str, Any]:
+    """Return effective settings: entry data overridden by options."""
     settings = {**entry.data, **entry.options}
-    if not all(field in settings for field in _CONNECTION_FIELDS):
-        legacy_url = settings.get(CONF_IPMS_URL)
-        if legacy_url:
-            parsed = urlsplit(legacy_url)
-            settings.setdefault(
-                CONF_IPMS_SCHEME, f"{parsed.scheme.lower()}://"
-            )
-            settings.setdefault(CONF_IPMS_HOST, parsed.hostname or "")
-            settings.setdefault(
-                CONF_IPMS_PORT,
-                parsed.port
-                or (443 if parsed.scheme.lower() == "https" else DEFAULT_IPMS_PORT),
-            )
-            settings.setdefault(CONF_IPMS_API_PATH, parsed.path or DEFAULT_IPMS_API_PATH)
     settings.setdefault(CONF_IPMS_SCHEME, DEFAULT_IPMS_SCHEME)
     settings.setdefault(CONF_IPMS_HOST, "")
     settings.setdefault(CONF_IPMS_PORT, DEFAULT_IPMS_PORT)
@@ -139,8 +123,16 @@ async def _validate_input(hass: HomeAssistant, data: dict[str, Any]) -> str:
     manifest = await async_load_manifest(hass, manifest_path)
     validate_manifest_master(manifest, data[CONF_MASTER_ALIAS])
     api = IsygltApiClient(hass, ipms_url)
-    await api.async_read_pool([(f"{data[CONF_MASTER_ALIAS]}:M0", "BYTE")])
+    result = await api.async_read_pool([(f"{data[CONF_MASTER_ALIAS]}:M0", "BYTE")])
+    if result["poolStatus"] != "OK":
+        # IPMS answers NO_LABELSET_DATA when it holds no data for the alias:
+        # the master is unknown to this server or currently not connected.
+        raise _MasterNotFound(data[CONF_MASTER_ALIAS])
     return ipms_url
+
+
+class _MasterNotFound(Exception):
+    """IPMS is reachable but has no pool data for the configured master."""
 
 
 def _connection_error_key(err: IsygltApiError) -> str:
@@ -229,6 +221,9 @@ class IsygltConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             try:
                 ipms_url = await _validate_input(self.hass, user_input)
+            except _MasterNotFound as err:
+                errors["base"] = "master_not_found"
+                _LOGGER.error("IPMS has no data for master %s", err)
             except IsygltApiError as err:
                 errors["base"] = _connection_error_key(err)
                 _LOGGER.error("Unable to validate IPMS connection: %s", err)
@@ -250,10 +245,7 @@ class IsygltConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
                     title=user_input[CONF_MASTER_ALIAS],
-                    data={
-                        **user_input,
-                        CONF_IPMS_URL: ipms_url,
-                    },
+                    data=user_input,
                 )
 
         return self.async_show_form(
@@ -269,13 +261,6 @@ class IsygltConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> config_entries.OptionsFlow:
         """Return the editable settings flow."""
         return IsygltOptionsFlow()
-
-
-def get_config_entry_settings(
-    entry: config_entries.ConfigEntry,
-) -> dict[str, Any]:
-    """Return effective settings for setup, including legacy URL-only entries."""
-    return _entry_settings(entry)
 
 
 def _entry_settings_defaults() -> dict[str, Any]:
@@ -299,11 +284,14 @@ class IsygltOptionsFlow(config_entries.OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
         """Validate and save updated settings."""
-        settings = _entry_settings(self.config_entry)
+        settings = get_config_entry_settings(self.config_entry)
         errors: dict[str, str] = {}
         if user_input is not None:
             try:
                 ipms_url = await _validate_input(self.hass, user_input)
+            except _MasterNotFound as err:
+                errors["base"] = "master_not_found"
+                _LOGGER.error("IPMS has no data for master %s", err)
             except IsygltApiError as err:
                 errors["base"] = _connection_error_key(err)
                 _LOGGER.error("Unable to validate updated IPMS connection: %s", err)
@@ -323,7 +311,7 @@ class IsygltOptionsFlow(config_entries.OptionsFlowWithReload):
                 for entry in self.hass.config_entries.async_entries(DOMAIN):
                     if entry.entry_id == self.config_entry.entry_id:
                         continue
-                    other_settings = _entry_settings(entry)
+                    other_settings = get_config_entry_settings(entry)
                     try:
                         other_url = build_ipms_url(other_settings)
                     except (KeyError, TypeError, ValueError):

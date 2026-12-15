@@ -27,7 +27,6 @@ DEFAULT_IPMS_PORT: Final = 8080
 DEFAULT_IPMS_API_PATH: Final = "/ipms"
 DEFAULT_MANIFEST_PATH: Final = "isyglt/"
 
-CONF_IPMS_URL: Final = "ipms_url"
 CONF_IPMS_SCHEME: Final = "ipms_scheme"
 CONF_IPMS_HOST: Final = "ipms_host"
 CONF_IPMS_PORT: Final = "ipms_port"

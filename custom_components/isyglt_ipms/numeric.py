@@ -2,16 +2,8 @@
 
 from __future__ import annotations
 
-def decode_numeric(
-    raw: int | None,
-    mode: str,
-    *,
-    high: int | None = None,
-    low: int | None = None,
-) -> int | None:
+def decode_numeric(raw: int | None, mode: str) -> int | None:
     """Decode byte/word values, including two's-complement signed values."""
-    if mode in ("word", "signed_word") and high is not None and low is not None:
-        raw = (high << 8) | low
     if raw is None:
         return None
 

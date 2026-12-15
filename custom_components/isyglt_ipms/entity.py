@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -11,6 +13,21 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN
 from .coordinator import IsygltDataUpdateCoordinator
 from .ids import MASTER_DEVICE_SUFFIX, coordinator_entry_id, stable_id
+
+
+def manifest_entities(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    platform: str,
+    entity_class: type[IsygltEntity],
+) -> list[Any]:
+    """Create one entity per manifest entry of the given platform."""
+    data = hass.data[DOMAIN][entry.entry_id]
+    return [
+        entity_class(data["coordinator"], config, data["areas"])
+        for config in data["manifest"]["entities"]
+        if config["platform"] == platform
+    ]
 
 
 def _matches_device_group(

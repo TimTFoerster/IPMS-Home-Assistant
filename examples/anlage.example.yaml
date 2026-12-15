@@ -113,6 +113,19 @@ entities:
     step: 1
     unit_of_measurement: "min"
 
+  # Word (16 bit): M120 is the high byte, M121 the low byte.
+  - id: "eg_wz_rollo_laufzeit"
+    name: "Laufzeit Rollo Wohnzimmer"
+    platform: "number"
+    mode: "word"
+    entity_category: "config"
+    location_id: "wohnhaus_eg_wz"
+    marker: "IPM1:M120"
+    min_value: 0
+    max_value: 6000
+    step: 1
+    unit_of_measurement: "s"
+
   - id: "eg_wz_heizung"
     name: "Heizung Wohnzimmer"
     platform: "climate"
@@ -152,8 +165,7 @@ entities:
     device_class: "illuminance"
     unit_of_measurement: "lx"
     location_id: "wohnhaus_eg_wz"
-    high_marker: "IPM1:NE50"
-    low_marker: "IPM1:NE51"
+    state_marker: "IPM1:NE50"  # high byte; NE51 is the low byte
 
   - id: "eg_wz_bwm"
     name: "Bewegungsmelder Wohnzimmer"
