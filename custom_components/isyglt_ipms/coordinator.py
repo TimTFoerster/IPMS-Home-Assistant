@@ -28,6 +28,11 @@ _BIT_FIELDS = {
 }
 
 
+def _numeric_value_type(mode: str | None) -> str:
+    """Return the pool value type for a single numeric marker."""
+    return "WORD" if mode in ("word", "signed_word") else "BYTE"
+
+
 class IsygltDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Poll every entity's state markers in one IPMS request."""
 
@@ -100,11 +105,11 @@ class IsygltDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     }
                 )
             elif platform == "number":
-                fields["marker"] = "BYTE"
+                fields["marker"] = _numeric_value_type(mode)
             elif platform == "sensor":
                 fields.update(
                     {
-                        "state_marker": "BYTE",
+                        "state_marker": _numeric_value_type(mode),
                         "high_marker": "BYTE",
                         "low_marker": "BYTE",
                     }
@@ -322,7 +327,12 @@ class IsygltDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             duration = pulse_ms
         lock = self._marker_command_locks.setdefault(marker, asyncio.Lock())
         async with lock:
-            await self.api.async_pulse_bit(marker, duration)
+            try:
+                await self.api.async_pulse_bit(marker, duration)
+            except IsygltApiError as err:
+                raise HomeAssistantError(
+                    f"Unable to pulse IPMS marker {marker}: {err}"
+                ) from err
         await self.async_request_refresh()
 
     async def async_shutdown(self) -> None:

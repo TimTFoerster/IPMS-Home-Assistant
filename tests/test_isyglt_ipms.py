@@ -1538,3 +1538,201 @@ def test_coordinator_shutdown_cancels_optimistic_timer_handles(
 
     asyncio.run(run())
     assert shutdown_called
+
+
+def test_word_markers_are_polled_as_word() -> None:
+    markers = dict(
+        IsygltDataUpdateCoordinator._collect_markers(
+            [
+                {"id": "n1", "platform": "number", "mode": "word", "marker": "IPM1:M10"},
+                {"id": "n2", "platform": "number", "mode": "signed_word", "marker": "IPM1:M12"},
+                {"id": "n3", "platform": "number", "marker": "IPM1:M14"},
+                {"id": "s1", "platform": "sensor", "mode": "word", "state_marker": "IPM1:NE30"},
+                {"id": "s2", "platform": "sensor", "mode": "signed_word", "state_marker": "IPM1:NE32"},
+                {"id": "s3", "platform": "sensor", "mode": "signed_byte", "state_marker": "IPM1:NE34"},
+                {
+                    "id": "s4",
+                    "platform": "sensor",
+                    "mode": "word",
+                    "high_marker": "IPM1:NE50",
+                    "low_marker": "IPM1:NE51",
+                },
+            ]
+        )
+    )
+    assert markers == {
+        "IPM1:M10": "WORD",
+        "IPM1:M12": "WORD",
+        "IPM1:M14": "BYTE",
+        "IPM1:NE30": "WORD",
+        "IPM1:NE32": "WORD",
+        "IPM1:NE34": "BYTE",
+        "IPM1:NE50": "BYTE",
+        "IPM1:NE51": "BYTE",
+    }
+
+
+def test_marker_used_as_byte_and_word_is_rejected() -> None:
+    with pytest.raises(ConfigEntryError, match="both"):
+        IsygltDataUpdateCoordinator._collect_markers(
+            [
+                {"id": "n1", "platform": "number", "mode": "word", "marker": "IPM1:M10"},
+                {"id": "s1", "platform": "sensor", "state_marker": "IPM1:M10"},
+            ]
+        )
+
+
+def test_read_pool_requests_word_value_type(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def run() -> None:
+        session = FakeSession()
+        monkeypatch.setattr(
+            "custom_components.isyglt_ipms.api.async_get_clientsession",
+            lambda hass: session,
+        )
+        client = IsygltApiClient(object.__new__(HomeAssistant), "http://host")
+        await client.async_read_pool([("IPM1:M10", "WORD")])
+        assert session.calls[0][1]["json"]["reqDataSet"] == [
+            {"masterMarker": "IPM1:M10", "valueType": "WORD", "length": 1}
+        ]
+        with pytest.raises(ValueError):
+            await client.async_read_pool([("IPM1:M10", "DWORD")])
+
+    asyncio.run(run())
+
+
+def test_word_sensor_and_number_decode_values_above_byte_range() -> None:
+    coordinator = FakeCoordinator({"IPM1:NE30": "1234", "IPM1:M12": "65526"})
+    sensor = _entity(
+        IsygltSensor,
+        coordinator,
+        {"id": "lux", "name": "Lux", "mode": "word", "state_marker": "IPM1:NE30"},
+    )
+    number = _entity(
+        IsygltNumber,
+        coordinator,
+        {"id": "n", "name": "N", "mode": "signed_word", "marker": "IPM1:M12"},
+    )
+    assert sensor.native_value == 1234
+    assert number.native_value == -10
+
+
+class _PulseApi(IsygltApiClient):
+    """API client whose command transport is scripted per call."""
+
+    def __init__(self, outcomes: list[Any]) -> None:
+        self.outcomes = outcomes
+        self.sent: list[str] = []
+
+    async def async_send_command(self, cmd: str, marker: str, value: int) -> None:
+        self.sent.append(cmd)
+        outcome = self.outcomes.pop(0) if self.outcomes else None
+        if isinstance(outcome, BaseException):
+            raise outcome
+
+
+def test_pulse_clears_bit_when_set_fails() -> None:
+    async def run() -> None:
+        api = _PulseApi([IsygltCommandError("timeout")])
+        with pytest.raises(IsygltCommandError, match="timeout"):
+            await api.async_pulse_bit("IPM1:NE1.1", 0)
+        assert api.sent == ["SET_BIT_SWITCH", "CLR_BIT_SWITCH"]
+
+    asyncio.run(run())
+
+
+def test_pulse_retries_clear_and_reports_stuck_bit() -> None:
+    async def run() -> None:
+        api = _PulseApi(
+            [None, IsygltCommandError("first"), None]
+        )
+        await api.async_pulse_bit("IPM1:NE1.1", 0)
+        assert api.sent == ["SET_BIT_SWITCH", "CLR_BIT_SWITCH", "CLR_BIT_SWITCH"]
+
+        api = _PulseApi(
+            [None, IsygltCommandError("first"), IsygltCommandError("second")]
+        )
+        with pytest.raises(IsygltCommandError, match="may still be set"):
+            await api.async_pulse_bit("IPM1:NE1.1", 0)
+
+    asyncio.run(run())
+
+
+def test_cancelled_pulse_still_clears_bit() -> None:
+    async def run() -> None:
+        api = _PulseApi([])
+        task = asyncio.create_task(api.async_pulse_bit("IPM1:NE1.1", 10_000))
+        await asyncio.sleep(0)
+        assert api.sent == ["SET_BIT_SWITCH"]
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert api.sent == ["SET_BIT_SWITCH", "CLR_BIT_SWITCH"]
+
+    asyncio.run(run())
+
+
+def test_coordinator_pulse_failure_raises_home_assistant_error() -> None:
+    class Api:
+        async def async_pulse_bit(self, marker: str, pulse_ms: int) -> None:
+            raise IsygltCommandError("offline")
+
+    async def run() -> None:
+        coordinator = _optimistic_coordinator(Api())
+        with pytest.raises(HomeAssistantError, match="IPM1:NE1.1"):
+            await coordinator.async_pulse("IPM1:NE1.1", 10)
+
+    asyncio.run(run())
+
+
+def _cover(coordinator: FakeCoordinator, **extra: Any) -> Any:
+    return _entity(
+        IsygltCover,
+        coordinator,
+        {
+            "id": "cover",
+            "name": "Shade",
+            "up_marker": "IPM1:NE1.1",
+            "down_marker": "IPM1:NE1.2",
+            **extra,
+        },
+    )
+
+
+def test_cover_stop_without_known_direction_sends_no_impulse() -> None:
+    async def run() -> None:
+        coordinator = FakeCoordinator()
+        cover = _cover(coordinator)
+        with pytest.raises(HomeAssistantError, match="direction"):
+            await cover.async_stop_cover()
+        assert coordinator.commands == []
+
+    asyncio.run(run())
+
+
+def test_cover_stop_is_noop_when_moving_markers_report_idle() -> None:
+    async def run() -> None:
+        coordinator = FakeCoordinator({"IPM1:M1.1": "0", "IPM1:M1.2": "0"})
+        cover = _cover(
+            coordinator,
+            moving_up_marker="IPM1:M1.1",
+            moving_down_marker="IPM1:M1.2",
+        )
+        await cover.async_stop_cover()
+        assert coordinator.commands == []
+
+    asyncio.run(run())
+
+
+def test_cover_stop_uses_moving_marker_over_last_direction() -> None:
+    async def run() -> None:
+        coordinator = FakeCoordinator({"IPM1:M1.1": "0", "IPM1:M1.2": "1"})
+        cover = _cover(
+            coordinator,
+            moving_up_marker="IPM1:M1.1",
+            moving_down_marker="IPM1:M1.2",
+        )
+        await cover.async_open_cover()
+        await cover.async_stop_cover()
+        assert coordinator.commands[-1] == ("pulse", "IPM1:NE1.2", DEFAULT_PULSE_MS)
+
+    asyncio.run(run())

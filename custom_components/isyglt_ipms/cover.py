@@ -12,6 +12,7 @@ from homeassistant.components.cover import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, DEFAULT_PULSE_MS
@@ -78,25 +79,37 @@ class IsygltCover(IsygltEntity, CoverEntity):
         )
 
     async def async_stop_cover(self, **kwargs: Any) -> None:
-        """Pulse the active direction, or up when direction is unknown."""
-        if self.entity_config.get("moving_up_marker") or self.entity_config.get(
-            "moving_down_marker"
-        ):
-            direction = (
-                "up"
-                if self.entity_config.get("moving_up_marker")
-                and self.coordinator.get_bit(self.entity_config["moving_up_marker"])
-                else "down"
-                if self.entity_config.get("moving_down_marker")
-                and self.coordinator.get_bit(self.entity_config["moving_down_marker"])
-                else self._last_direction or "up"
+        """Pulse the active direction again; never guess an unknown direction.
+
+        ISYGLT covers stop when the key of the running direction is pressed
+        again. Pulsing the wrong key would reverse or start the cover, so the
+        stop is refused when neither the moving markers nor the last command
+        identify the running direction.
+        """
+        direction = self._moving_direction() or self._last_direction
+        if direction is None:
+            if self._moving_markers_report_idle():
+                return
+            raise HomeAssistantError(
+                f"Cannot stop {self.entity_id or self.entity_config.get('id')}: "
+                "the direction of travel is unknown"
             )
-        else:
-            direction = self._last_direction or "up"
         marker = self.entity_config[f"{direction}_marker"]
         await self.coordinator.async_pulse(
             marker, self.coordinator.master.get("pulse_ms", DEFAULT_PULSE_MS)
         )
+
+    def _moving_direction(self) -> str | None:
+        """Return the direction reported by the moving markers, if any."""
+        if self.is_opening:
+            return "up"
+        if self.is_closing:
+            return "down"
+        return None
+
+    def _moving_markers_report_idle(self) -> bool:
+        """Return True when both moving markers exist and report no travel."""
+        return self.is_opening is False and self.is_closing is False
 
     async def async_open_cover_tilt(self, **kwargs: Any) -> None:
         """Make one timed upward slat movement bounded by a stop impulse."""
