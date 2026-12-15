@@ -3,7 +3,7 @@
 Diese Home-Assistant-Integration bindet ISYGLT-Gebäudeautomationsanlagen direkt über die lokale HTTP-API des ISYGLT IPMS-Servers (Jetty, Standard-Port `8080`) an. Sie wird über ein YAML/JSON-Anlagenmanifest konfiguriert.
 
 ## Aktuelle Hinweise
-Alpha-Version! Es können noch Fehler auftreten und es wurden noch nicht alle Funktionen getestet. `climate`-Entity funktioniert noch nicht vollständig.
+Alpha-Version! Es können noch Fehler auftreten und es wurden noch nicht alle Funktionen getestet. Die überarbeitete `climate`-Entity (inkl. negativer Sollwerte) ist bisher nur automatisiert getestet, noch nicht auf einer echten Anlage.
 
 ## Installation & Einrichtung
 
@@ -52,6 +52,11 @@ Jeder Eintrag unter `locations` benötigt `id` und `room`; `room` ist direkt der
 * **Zentral-Aus & Taster-Impulse (`button`):** Löst beim Klick einen kurzen Tastimpuls (`pulse_ms`) auf den konfigurierten Merker aus.
 * **Szenen:** Verwende die nativen **Home Assistant Szenen** (*Einstellungen → Automationen & Szenen → Szenen*). Um Szenen über physische ISYGLT-Wandtaster auszulösen, binde den Taster-Merker als `binary_sensor` ein und starte die Szene per Automation.
 * **Einstellungsmerker (`number`) & Heizung (`climate`):** Nachlaufzeiten, Schwellwerte oder Raumregler-Sollwerte lassen sich direkt über Slider bzw. das Thermostat-Widget anpassen.
+* **Raumregler (`climate`):**
+  * Ist- und Solltemperatur sind Byte-Merker (z. B. aus dem PD-Baustein `RAUMREG`). `mode: signed_byte` (Standard) liest und schreibt Zweierkomplement, damit sind Temperaturen und Sollwerte von `-128` bis `127` Schritten möglich (z. B. Kühlräume oder Frostschutz). `mode: byte` liest `0..255`.
+  * Umrechnung: `°C = Rohwert * temperature_scale + temperature_offset` (Standard `1.0` und `0`). `min_temp`/`max_temp` (Standard `5`/`35`) müssen in den Bytebereich passen, sonst meldet das Manifest einen Fehler. Für negative Sollwerte `min_temp` entsprechend setzen, z. B. `-30`.
+  * `hvac_mode: heat` (Standard) oder `cool`. Der `valve_marker` wird dann als „Heizt“ bzw. „Kühlt“ angezeigt.
+  * **Sollwert per TRFB:** Kopiert das PD-Programm die Sollwerte zyklisch aus Einstellungsmerkern in den Regler-Sollwert (z. B. `TRFB M92 SM101 = SZ_KEW_TAG`), würde ein direkt geschriebener `target_temp_marker` sofort überschrieben. Dann `target_temp_marker` auf den wirksamen Sollwert (`M92`) lassen und mit `target_temp_write_marker` (z. B. `SM101`) sowie optional `comfort_target_temp_write_marker` (z. B. `SM103`, gilt bei aktivem Komfort-Preset) die Quellmerker beschreiben. Weitere Sollwerte (Nacht, Urlaub) lassen sich als `number`-Entitäten einbinden.
 * **Sperre, Störung & Verbindung (`enable_marker`, `fault_marker`, `NetworkError`):**
   * Ist ein `enable_marker` auf `0` (gesperrt) oder ein `fault_marker` auf `1` (Störung), wird die betroffene Entität in Home Assistant automatisch als `nicht verfügbar` markiert und der Grund in den Entitäts-Attributen angezeigt.
   * Der globale Diagnose-Sensor `binary_sensor.<master>_verbindung` meldet Verbindungs- oder Zyklusprobleme des IP-Masters.
@@ -179,6 +184,26 @@ entities:
     comfort_marker: "IPM1:NE1.1"
     valve_marker: "IPM1:NA1.5"
     temperature_scale: 1.0
+    # mode: "signed_byte"                     # signed_byte (Default) | byte
+    # temperature_offset: 0
+    # min_temp: 5
+    # max_temp: 35
+    # hvac_mode: "heat"                       # heat (Default) | cool
+    # Sollwert wird im PD per TRFB aus Einstellungsmerkern kopiert:
+    # target_temp_write_marker: "IPM1:SM101"
+    # comfort_target_temp_write_marker: "IPM1:SM103"
+
+  # 9b. Kühlraum mit negativem Sollwert
+  - id: "kuehlraum"
+    name: "Kühlraum"
+    platform: "climate"
+    location_id: "wohnhaus_eg_wz"
+    current_temp_marker: "IPM1:M110"
+    target_temp_marker: "IPM1:M111"
+    valve_marker: "IPM1:NA2.1"
+    hvac_mode: "cool"
+    min_temp: -30
+    max_temp: 10
 
   # 10. Sensor & Binärsensor
   - id: "aussen_temp"
