@@ -29,7 +29,13 @@ async def async_setup_entry(
 
 
 class IsygltCover(IsygltEntity, CoverEntity):
-    """An IPMS momentary-command cover."""
+    """An IPMS momentary-command cover driven by a PD ``ROLLO`` block.
+
+    ``impulse_time_ms`` mirrors the ROLLO parameter "Zeit der
+    Impulsfunktion": a key held shorter than this only jogs the motor (slat
+    adjustment), a longer press latches it. Without it the PD is expected to
+    use ``0s`` and every pulse latches.
+    """
 
     def __init__(self, coordinator: Any, config: dict[str, Any], areas: dict[str, str]) -> None:
         super().__init__(coordinator, config, areas)
@@ -57,20 +63,28 @@ class IsygltCover(IsygltEntity, CoverEntity):
         marker = self.entity_config.get("moving_down_marker")
         return self.coordinator.get_bit(marker) if marker else None
 
+    @property
+    def _pulse_ms(self) -> int:
+        return self.coordinator.master.get("pulse_ms", DEFAULT_PULSE_MS)
+
+    @property
+    def _move_ms(self) -> int:
+        """Return how long to hold a key so that ROLLO latches the motor."""
+        impulse_time_ms = self.entity_config.get("impulse_time_ms")
+        if impulse_time_ms is None:
+            return self._pulse_ms
+        return int(impulse_time_ms) + self._pulse_ms
+
     async def async_open_cover(self, **kwargs: Any) -> None:
-        """Pulse the up marker."""
+        """Press the up key long enough to latch the motor."""
         self._last_direction = "up"
-        await self.coordinator.async_pulse(
-            self.entity_config["up_marker"],
-            self.coordinator.master.get("pulse_ms", DEFAULT_PULSE_MS),
-        )
+        await self.coordinator.async_pulse(self.entity_config["up_marker"], self._move_ms)
 
     async def async_close_cover(self, **kwargs: Any) -> None:
-        """Pulse the down marker."""
+        """Press the down key long enough to latch the motor."""
         self._last_direction = "down"
         await self.coordinator.async_pulse(
-            self.entity_config["down_marker"],
-            self.coordinator.master.get("pulse_ms", DEFAULT_PULSE_MS),
+            self.entity_config["down_marker"], self._move_ms
         )
 
     async def async_stop_cover(self, **kwargs: Any) -> None:
@@ -84,10 +98,7 @@ class IsygltCover(IsygltEntity, CoverEntity):
         """
         stop_marker = self.entity_config.get("stop_marker")
         if stop_marker:
-            await self.coordinator.async_pulse(
-                stop_marker,
-                self.coordinator.master.get("pulse_ms", DEFAULT_PULSE_MS),
-            )
+            await self.coordinator.async_pulse(stop_marker, self._pulse_ms)
             return
         if self._moving_markers_report_idle():
             # The cover stands; a pulse in the last direction would start it.
@@ -98,9 +109,12 @@ class IsygltCover(IsygltEntity, CoverEntity):
                 f"Cannot stop {self.entity_id or self.entity_config.get('id')}: "
                 "the direction of travel is unknown"
             )
-        marker = self.entity_config[f"{direction}_marker"]
+        if self.entity_config.get("impulse_time_ms") is not None:
+            # PD help: the opposite key stops a latched ROLLO output and only
+            # jogs its own direction while held (shorter than the impulse time).
+            direction = "down" if direction == "up" else "up"
         await self.coordinator.async_pulse(
-            marker, self.coordinator.master.get("pulse_ms", DEFAULT_PULSE_MS)
+            self.entity_config[f"{direction}_marker"], self._pulse_ms
         )
 
     def _moving_direction(self) -> str | None:
@@ -125,11 +139,15 @@ class IsygltCover(IsygltEntity, CoverEntity):
 
     async def _async_tilt(self, direction: str) -> None:
         marker = self.entity_config[f"{direction}_marker"]
-        pulse_ms = self.coordinator.master.get("pulse_ms", DEFAULT_PULSE_MS)
+        step_ms = self.entity_config["tilt_step_ms"]
         async with self._tilt_lock:
             self._last_direction = direction
-            await self.coordinator.async_pulse(marker, pulse_ms)
-            await asyncio.sleep(self.entity_config["tilt_step_ms"] / 1000)
+            if self.entity_config.get("impulse_time_ms") is not None:
+                # Shorter than the impulse time: ROLLO only jogs the motor.
+                await self.coordinator.async_pulse(marker, step_ms)
+                return
+            await self.coordinator.async_pulse(marker, self._pulse_ms)
+            await asyncio.sleep(step_ms / 1000)
             await self.coordinator.async_pulse(
-                self.entity_config.get("stop_marker") or marker, pulse_ms
+                self.entity_config.get("stop_marker") or marker, self._pulse_ms
             )

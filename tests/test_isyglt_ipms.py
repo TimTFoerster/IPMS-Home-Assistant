@@ -2288,3 +2288,68 @@ async def test_cover_tilt_ends_with_stop_key_when_configured() -> None:
         ("pulse", "IPM1:NE1.2", DEFAULT_PULSE_MS),
         ("pulse", "IPM1:NE1.3", DEFAULT_PULSE_MS),
     ]
+
+
+def _rollo(coordinator: Any, **extra: Any) -> IsygltCover:
+    return _entity(
+        IsygltCover,
+        coordinator,
+        {
+            "id": "blind",
+            "name": "Blind",
+            "up_marker": "IPM1:NE1.1",
+            "down_marker": "IPM1:NE1.2",
+            **extra,
+        },
+    )
+
+
+async def test_cover_with_impulse_time_holds_key_until_rollo_latches() -> None:
+    coordinator = FakeCoordinator()
+    cover = _rollo(coordinator, impulse_time_ms=700)
+    await cover.async_open_cover()
+    await cover.async_close_cover()
+    assert coordinator.commands == [
+        ("pulse", "IPM1:NE1.1", 700 + DEFAULT_PULSE_MS),
+        ("pulse", "IPM1:NE1.2", 700 + DEFAULT_PULSE_MS),
+    ]
+
+
+async def test_cover_with_impulse_time_tilts_with_one_short_jog() -> None:
+    coordinator = FakeCoordinator()
+    cover = _rollo(coordinator, impulse_time_ms=700, tilt_step_ms=300)
+    await cover._async_tilt("down")
+    assert coordinator.commands == [("pulse", "IPM1:NE1.2", 300)]
+
+
+async def test_cover_with_impulse_time_stops_with_opposite_key() -> None:
+    coordinator = FakeCoordinator()
+    cover = _rollo(coordinator, impulse_time_ms=700)
+    await cover.async_close_cover()
+    await cover.async_stop_cover()
+    assert coordinator.commands[-1] == ("pulse", "IPM1:NE1.1", DEFAULT_PULSE_MS)
+
+
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        ({"impulse_time_ms": 0}, "positive number"),
+        ({"tilt_step_ms": "300"}, "positive number"),
+        ({"impulse_time_ms": 700, "tilt_step_ms": 700}, "shorter than"),
+    ],
+)
+def test_manifest_rejects_invalid_rollo_timings(
+    extra: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ConfigEntryError, match=message):
+        _validate_manifest(
+            _manifest_with(
+                {
+                    "id": "c",
+                    "platform": "cover",
+                    "up_marker": "IPM1:NE1.1",
+                    "down_marker": "IPM1:NE1.2",
+                    **extra,
+                }
+            )
+        )

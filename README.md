@@ -49,8 +49,8 @@ Jeder Eintrag unter `locations` benötigt `id` und `room`; `room` ist direkt der
   * **Dimmer (`dimmer`, `dimmer_tw`, `rgb`, `rgbw`):** Helligkeit (`0–255`) und Farben werden direkt als Byte-Wert geschrieben; beim Ausschalten (`0`) merkt sich Home Assistant die vorherige Helligkeit für das nächste Einschalten.
   * **Gemeinsames Dimmen („Gesamt Heller/Dunkler“):** Fasse mehrere Dimmer über **Einstellungen → Geräte & Dienste → Helfer → Gruppe → Lichtgruppe** zusammen, um sie gemeinsam über einen Slider zu regeln.
 * **Rollladen, Markisen & Leinwände (`cover`):**
-  * **Auf / Ab / Stopp:** Sendet einen kurzen Tastimpuls (`pulse_ms`), die Selbsthaltung übernimmt das ISYGLT-Programm (`ROLLO`). Stopp sendet einen Impuls auf die Taste der laufenden Richtung.
-  * **`ROLLO` braucht `Zeit der Impulsfunktion` = `0s`:** Laut PD-Hilfe läuft der Ausgang nur so lange wie die Taste gedrückt ist, bis die Impulszeit abgelaufen ist; erst danach geht er in Selbsthaltung. Mit z. B. `3s` würde der kurze Impuls aus Home Assistant den Antrieb nur antippen. Für solche Antriebe eigene Merker mit `0s` verwenden oder `pulse_ms` größer als die Impulszeit setzen.
+  * **Auf / Ab / Stopp:** Sendet einen Tastimpuls, die Selbsthaltung übernimmt das ISYGLT-Programm (`ROLLO`). Stopp sendet einen kurzen Impuls (`pulse_ms`) auf die Taste der laufenden Richtung.
+  * **Impulszeit (`impulse_time_ms`, optional):** Entspricht dem `ROLLO`-Parameter „Zeit der Impulsfunktion“. Laut PD-Hilfe läuft der Motor nur, solange die Taste gedrückt ist, bis diese Zeit abgelaufen ist; erst danach geht er in Selbsthaltung. Bei Jalousien wird so mit kurzem Druck die Lamelle verstellt. Ist `impulse_time_ms` gesetzt (z. B. `700` für `7z`), hält Home Assistant die Taste zum Fahren `impulse_time_ms + pulse_ms` lang gedrückt. Stopp drückt dann kurz die Gegenrichtung (laut Hilfe schaltet das die Selbsthaltung ab und tippt nur kurz), und ein Lamellenschritt ist ein einzelner Tastendruck von `tilt_step_ms` (muss kürzer als `impulse_time_ms` sein). Ohne `impulse_time_ms` wird eine Impulszeit von `0s` angenommen: Jeder Impuls fährt in Selbsthaltung, und ein Lamellenschritt besteht aus Start-Impuls, Wartezeit `tilt_step_ms` und Stopp-Impuls.
   * **STOP-Taste (`stop_marker`, optional):** Für `ROLLO_AZS` (Tasten AUF, ZU, STOP) den STOP-Tastmerker als `stop_marker` angeben. Stopp und das Ende eines Lamellenschritts senden dann einen Impuls auf diese Taste, unabhängig von der Fahrtrichtung.
   * **Lamellenverstellung (Jalousien):** Ist `tilt_step_ms` konfiguriert, stehen in Home Assistant zusätzliche Tilt-Buttons bereit, die einen Start- und nach `tilt_step_ms` einen Stopp-Impuls senden.
 * **Zentral-Aus & Taster-Impulse (`button`):** Löst beim Klick einen kurzen Tastimpuls (`pulse_ms`) auf den konfigurierten Merker aus.
@@ -165,7 +165,8 @@ entities:
     location_id: "wohnhaus_eg_wz"
     up_marker: "IPM1:NE74.1"
     down_marker: "IPM1:NE74.2"
-    tilt_step_ms: 300                  # optional: aktiviert Lamellen-Tippbetrieb (Start-Impuls -> 300ms -> Stopp-Impuls)
+    impulse_time_ms: 700               # optional: ROLLO "Zeit der Impulsfunktion" (hier 7z)
+    tilt_step_ms: 300                  # optional: Lamellenschritt; mit impulse_time_ms ein Tastendruck von 300 ms
     # stop_marker: "IPM1:NE74.3"       # optional: STOP-Taste eines ROLLO_AZS
 
   # 7. Impuls-Button (Zentral-Aus, Tor-Taster)

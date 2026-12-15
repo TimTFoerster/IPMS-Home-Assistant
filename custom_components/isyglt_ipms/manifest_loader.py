@@ -482,6 +482,8 @@ def _validate_manifest(manifest: Any) -> None:
                     f"Number {entity['id']!r} requires min_value < max_value "
                     "and a positive numeric step"
                 )
+        if platform == "cover":
+            _validate_cover(entity)
         if platform == "climate":
             _validate_climate(entity)
         if platform == "light" and mode == "dimmer_tw":
@@ -497,6 +499,31 @@ def _validate_manifest(manifest: Any) -> None:
                 raise ConfigEntryError(
                     f"Light {entity['id']!r} requires min_kelvin below max_kelvin"
                 )
+
+
+def _validate_cover(entity: dict[str, Any]) -> None:
+    """Check the ROLLO timings of a cover."""
+    entity_id = entity["id"]
+    for field in ("impulse_time_ms", "tilt_step_ms"):
+        value = entity.get(field)
+        if value is not None and (
+            isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0
+        ):
+            raise ConfigEntryError(
+                f"Cover {entity_id!r} field {field!r} must be a positive number "
+                "of milliseconds"
+            )
+    impulse_time_ms = entity.get("impulse_time_ms")
+    tilt_step_ms = entity.get("tilt_step_ms")
+    if (
+        impulse_time_ms is not None
+        and tilt_step_ms is not None
+        and tilt_step_ms >= impulse_time_ms
+    ):
+        raise ConfigEntryError(
+            f"Cover {entity_id!r} tilt_step_ms must be shorter than "
+            "impulse_time_ms, otherwise ROLLO latches the motor"
+        )
 
 
 def _validate_climate(entity: dict[str, Any]) -> None:
