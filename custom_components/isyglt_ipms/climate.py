@@ -10,6 +10,8 @@ from homeassistant.components.climate.const import (
     HVACMode,
     PRESET_COMFORT,
     PRESET_ECO,
+    PRESET_HOME,
+    PRESET_SLEEP,
     ClimateEntityFeature,
 )
 from homeassistant.config_entries import ConfigEntry
@@ -65,9 +67,17 @@ class IsygltClimate(IsygltEntity, ClimateEntity):
         self._hvac_mode = HVACMode(config.get("hvac_mode", HVACMode.HEAT))
         self._attr_hvac_modes = [self._hvac_mode]
         self._attr_supported_features = ClimateEntityFeature.TARGET_TEMPERATURE
+        presets: list[str] = []
+        if config.get("day_marker"):
+            # Day/night switching by Home Assistant: home = Tag, sleep = Nacht.
+            presets = [PRESET_HOME, PRESET_SLEEP]
+        elif config.get("comfort_marker"):
+            presets = [PRESET_ECO]
         if config.get("comfort_marker"):
+            presets.append(PRESET_COMFORT)
+        if presets:
             self._attr_supported_features |= ClimateEntityFeature.PRESET_MODE
-            self._attr_preset_modes = [PRESET_ECO, PRESET_COMFORT]
+            self._attr_preset_modes = presets
 
     def _read_temperature(self, marker: str) -> float | None:
         """Decode and scale a temperature byte marker."""
@@ -99,14 +109,23 @@ class IsygltClimate(IsygltEntity, ClimateEntity):
 
     @property
     def preset_mode(self) -> str | None:
-        """Return the comfort preset state when a comfort marker is configured."""
-        marker = self.entity_config.get("comfort_marker")
-        if marker is None:
+        """Return comfort, or day/night (home/sleep), or eco (normal)."""
+        comfort_marker = self.entity_config.get("comfort_marker")
+        day_marker = self.entity_config.get("day_marker")
+        if comfort_marker is None and day_marker is None:
             return None
-        comfort = self.coordinator.get_bit(marker)
-        if comfort is None:
+        if comfort_marker is not None:
+            comfort = self.coordinator.get_bit(comfort_marker)
+            if comfort is None:
+                return None
+            if comfort:
+                return PRESET_COMFORT
+        if day_marker is None:
+            return PRESET_ECO
+        is_day = self.coordinator.get_bit(day_marker)
+        if is_day is None:
             return None
-        return PRESET_COMFORT if comfort else PRESET_ECO
+        return PRESET_HOME if is_day else PRESET_SLEEP
 
     @property
     def hvac_mode(self) -> HVACMode:
@@ -161,11 +180,22 @@ class IsygltClimate(IsygltEntity, ClimateEntity):
         )
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
-        """Enable or disable comfort using the configured comfort marker."""
-        marker = self.entity_config.get("comfort_marker")
-        if marker is not None:
+        """Switch comfort and, when configured, day/night markers."""
+        if preset_mode not in (self.preset_modes or []):
+            raise ServiceValidationError(
+                f"{self.entity_id} does not support preset {preset_mode}"
+            )
+        comfort_marker = self.entity_config.get("comfort_marker")
+        day_marker = self.entity_config.get("day_marker")
+        if comfort_marker is not None:
             await self.coordinator.async_write_bit(
-                marker,
+                comfort_marker,
                 preset_mode == PRESET_COMFORT,
-                optimistic_marker=marker,
+                optimistic_marker=comfort_marker,
+            )
+        if day_marker is not None and preset_mode in (PRESET_HOME, PRESET_SLEEP):
+            await self.coordinator.async_write_bit(
+                day_marker,
+                preset_mode == PRESET_HOME,
+                optimistic_marker=day_marker,
             )

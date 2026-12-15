@@ -1595,6 +1595,78 @@ def test_climate_writes_preset_setpoint_markers_and_shows_effective_value() -> N
     asyncio.run(run())
 
 
+def test_climate_day_marker_switches_day_night_and_comfort_presets() -> None:
+    async def run() -> None:
+        coordinator = FakeCoordinator(
+            {"IPM1:M90": "21", "IPM1:M92": "21", "IPM1:NE1.1": "0", "IPM1:NE7.1": "1"}
+        )
+        climate = _entity(
+            IsygltClimate,
+            coordinator,
+            {
+                "id": "kueche",
+                "name": "Heizung Küche",
+                "current_temp_marker": "IPM1:M90",
+                "target_temp_marker": "IPM1:M92",
+                "comfort_marker": "IPM1:NE1.1",
+                "day_marker": "IPM1:NE7.1",
+            },
+        )
+        assert climate.preset_modes == ["home", "sleep", "comfort"]
+        assert climate.preset_mode == "home"
+
+        await climate.async_set_preset_mode("sleep")
+        assert coordinator.commands[-2:] == [
+            ("bit", "IPM1:NE1.1", False),
+            ("bit", "IPM1:NE7.1", False),
+        ]
+        assert climate.preset_mode == "sleep"
+
+        await climate.async_set_preset_mode("comfort")
+        assert coordinator.commands[-1] == ("bit", "IPM1:NE1.1", True)
+        assert climate.preset_mode == "comfort"
+
+        await climate.async_set_preset_mode("home")
+        assert coordinator.commands[-2:] == [
+            ("bit", "IPM1:NE1.1", False),
+            ("bit", "IPM1:NE7.1", True),
+        ]
+        assert climate.preset_mode == "home"
+
+        # Without write markers the setpoint goes straight to the controller.
+        await climate.async_set_temperature(temperature=19)
+        assert coordinator.commands[-1] == ("byte", "IPM1:M92", 19)
+
+    asyncio.run(run())
+
+
+def test_climate_day_marker_without_comfort_marker() -> None:
+    async def run() -> None:
+        coordinator = FakeCoordinator({"IPM1:NE7.1": "0"})
+        climate = _entity(
+            IsygltClimate,
+            coordinator,
+            _climate_config(day_marker="IPM1:NE7.1"),
+        )
+        assert climate.preset_modes == ["home", "sleep"]
+        assert climate.preset_mode == "sleep"
+        await climate.async_set_preset_mode("home")
+        assert coordinator.commands == [("bit", "IPM1:NE7.1", True)]
+        from homeassistant.exceptions import ServiceValidationError
+
+        with pytest.raises(ServiceValidationError):
+            await climate.async_set_preset_mode("comfort")
+
+    asyncio.run(run())
+
+
+def test_coordinator_polls_climate_day_marker_as_bit() -> None:
+    markers = IsygltDataUpdateCoordinator._collect_markers(
+        [_climate_config(day_marker="IPM1:NE7.1")]
+    )
+    assert ("IPM1:NE7.1", "BIT") in markers
+
+
 def test_climate_cool_mode_reports_cooling_action() -> None:
     climate = _entity(
         IsygltClimate,
