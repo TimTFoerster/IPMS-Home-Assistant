@@ -121,6 +121,7 @@ class IsygltDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         "target_temp_marker": "BYTE",
                         "comfort_marker": "BIT",
                         "valve_marker": "BIT",
+                        "day_marker": "BIT",
                     }
                 )
             fields.update({field: "BIT" for field in _BIT_FIELDS})

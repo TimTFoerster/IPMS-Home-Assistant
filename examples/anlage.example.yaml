@@ -123,6 +123,19 @@ entities:
     valve_marker: "IPM1:NA1.5"
     temperature_scale: 1.0
 
+  - id: "kuehlraum"
+    name: "Kühlraum"
+    platform: "climate"
+    location_id: "wohnhaus_eg_wz"
+    mode: "signed_byte"
+    current_temp_marker: "IPM1:M110"
+    target_temp_marker: "IPM1:M111"
+    target_temp_write_marker: "IPM1:SM111"
+    valve_marker: "IPM1:NA2.1"
+    hvac_mode: "cool"
+    min_temp: -30
+    max_temp: 10
+
   - id: "aussen_temp"
     name: "Außentemperatur"
     platform: "sensor"

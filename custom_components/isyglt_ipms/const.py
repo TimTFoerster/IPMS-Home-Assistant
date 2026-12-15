@@ -17,6 +17,8 @@ PLATFORMS: Final = (
 
 LIGHT_MODES: Final = ("bit", "dimmer", "dimmer_tw", "rgb", "rgbw")
 NUMERIC_MODES: Final = ("byte", "signed_byte", "word", "signed_word")
+CLIMATE_MODES: Final = ("byte", "signed_byte")
+CLIMATE_HVAC_MODES: Final = ("heat", "cool")
 
 DEFAULT_SCAN_INTERVAL: Final = 1.0
 DEFAULT_PULSE_MS: Final = 150

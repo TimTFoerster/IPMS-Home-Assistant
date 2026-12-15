@@ -15,8 +15,14 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CONF_IPMS_URL, DOMAIN
+from .const import DOMAIN
 from .entity import IsygltEntity
+from .ids import (
+    CONNECTIVITY_SUFFIX,
+    MASTER_DEVICE_SUFFIX,
+    coordinator_entry_id,
+    stable_id,
+)
 
 
 async def async_setup_entry(
@@ -64,16 +70,10 @@ class IsygltMasterConnectivitySensor(
     def __init__(self, coordinator: Any) -> None:
         super().__init__(coordinator)
         alias = coordinator.master.get("alias", "")
-        self._attr_unique_id = (
-            f"{coordinator.master.get(CONF_IPMS_URL, '')}|{alias}|connectivity"
-        )
+        entry_id = coordinator_entry_id(coordinator)
+        self._attr_unique_id = stable_id(entry_id, CONNECTIVITY_SUFFIX)
         self._attr_device_info = DeviceInfo(
-            identifiers={
-                (
-                    DOMAIN,
-                    f"{coordinator.master.get(CONF_IPMS_URL, '')}|{alias}|master",
-                )
-            },
+            identifiers={(DOMAIN, stable_id(entry_id, MASTER_DEVICE_SUFFIX))},
             name=f"ISYGLT {alias}",
             manufacturer="ISYGLT",
             model="IPMS",

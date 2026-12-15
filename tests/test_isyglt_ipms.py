@@ -130,6 +130,7 @@ class FakeCoordinator:
             "pulse_ms": DEFAULT_PULSE_MS,
         }
         self.manifest = {"locations": []}
+        self.config_entry = SimpleNamespace(entry_id="entry")
         self.last_update_success = True
         self.master_online = True
         self.commands: list[tuple[Any, ...]] = []
@@ -210,7 +211,7 @@ def _optimistic_coordinator(api: Any, *, hold_seconds: float = 1.0) -> Any:
     return coordinator
 
 
-def test_ajax_command_uses_required_query_and_form_body(
+async def test_ajax_command_uses_required_query_and_form_body(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def run() -> None:
@@ -243,7 +244,7 @@ def test_ajax_command_uses_required_query_and_form_body(
         assert session.calls[2][1]["data"]["CMD"] == "SET_BIT_SWITCH"
         assert session.calls[3][1]["data"]["CMD"] == "CLR_BIT_SWITCH"
 
-    asyncio.run(run())
+    await run()
 
 
 @pytest.mark.parametrize(
@@ -427,7 +428,7 @@ def test_connection_and_manifest_errors_are_specific() -> None:
     assert issubclass(IsygltOptionsFlow, config_entries.OptionsFlowWithReload)
 
 
-def test_two_config_entries_keep_coordinators_independent_and_share_areas(
+async def test_two_config_entries_keep_coordinators_independent_and_share_areas(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     manifests = {
@@ -612,11 +613,11 @@ def test_two_config_entries_keep_coordinators_independent_and_share_areas(
         assert entries[0].entry_id not in hass.data[DOMAIN]
         assert entries[1].entry_id in hass.data[DOMAIN]
 
-    asyncio.run(run())
+    await run()
     assert len(coordinators) == 2
 
 
-def test_config_flow_connection_check_reads_dummy_marker(
+async def test_config_flow_connection_check_reads_dummy_marker(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     received_markers: list[tuple[str, str]] = []
@@ -661,7 +662,7 @@ def test_config_flow_connection_check_reads_dummy_marker(
             },
         )
 
-    asyncio.run(run())
+    await run()
     assert received_markers == [("IPM2:M0", "BYTE")]
     assert loaded_paths == [Path("/config/isyglt/ipm2_og.yaml")]
     assert api_urls == ["http://host:8080/ipms"]
@@ -676,7 +677,7 @@ def test_config_flow_connection_check_reads_dummy_marker(
         ("dataItems", {"masterMarker": "IPM1:M56", "value": "180"}),
     ],
 )
-def test_jsonpooldata_supports_current_and_legacy_response_shapes(
+async def test_jsonpooldata_supports_current_and_legacy_response_shapes(
     monkeypatch: pytest.MonkeyPatch,
     field: str,
     item: dict[str, str],
@@ -703,7 +704,7 @@ def test_jsonpooldata_supports_current_and_legacy_response_shapes(
         assert result["masterCycleSet"] == {"IPM001": 123}
         assert session.response.json_content_type is None
 
-    asyncio.run(run())
+    await run()
 
 
 def test_example_manifest_is_valid_and_uses_manifest_field_names() -> None:
@@ -781,7 +782,7 @@ def test_coordinator_polls_only_configured_cover_motion_markers() -> None:
     ) == {"IPM1:NA1.1": "BIT"}
 
 
-def test_coordinator_keeps_master_online_for_four_unchanged_cycles() -> None:
+async def test_coordinator_keeps_master_online_for_four_unchanged_cycles() -> None:
     class Api:
         async def async_read_pool(
             self, markers: list[tuple[str, str]]
@@ -805,7 +806,7 @@ def test_coordinator_keeps_master_online_for_four_unchanged_cycles() -> None:
 
         assert statuses == [True, True, True, True, False]
 
-    asyncio.run(run())
+    await run()
 
 
 @pytest.mark.parametrize(
@@ -843,7 +844,7 @@ def test_sensor_decodes_unsigned_pool_byte_as_signed_byte() -> None:
     assert sensor.native_value == -5
 
 
-def test_dimmer_remembers_brightness_when_turned_off() -> None:
+async def test_dimmer_remembers_brightness_when_turned_off() -> None:
     async def run() -> None:
         coordinator = FakeCoordinator({"IPM1:M56": "112"})
         light = _entity(
@@ -865,10 +866,10 @@ def test_dimmer_remembers_brightness_when_turned_off() -> None:
         assert light.is_on is True
         assert coordinator.optimistic_writes[-1] == ("IPM1:M56", 112)
 
-    asyncio.run(run())
+    await run()
 
 
-def test_tunable_white_uses_optimistic_brightness_and_color_temperature() -> None:
+async def test_tunable_white_uses_optimistic_brightness_and_color_temperature() -> None:
     async def run() -> None:
         coordinator = FakeCoordinator(
             {"IPM1:M32": "0", "IPM1:M33": "0"}
@@ -898,10 +899,10 @@ def test_tunable_white_uses_optimistic_brightness_and_color_temperature() -> Non
             ("IPM1:M33", 128),
         ]
 
-    asyncio.run(run())
+    await run()
 
 
-def test_tunable_white_turn_on_restores_last_brightness_when_off() -> None:
+async def test_tunable_white_turn_on_restores_last_brightness_when_off() -> None:
     coordinator = FakeCoordinator({"IPM1:M32": "123", "IPM1:M33": "80"})
     light = _entity(
         IsygltLight,
@@ -919,7 +920,7 @@ def test_tunable_white_turn_on_restores_last_brightness_when_off() -> None:
     assert light._last_brightness == 123
     coordinator.data["IPM1:M32"] = "0"
 
-    asyncio.run(light.async_turn_on())
+    await light.async_turn_on()
 
     assert coordinator.commands == [("byte", "IPM1:M32", 123)]
     assert light.is_on is True
@@ -942,7 +943,7 @@ def test_tunable_white_turn_on_restores_last_brightness_when_off() -> None:
         ),
     ],
 )
-def test_rgb_and_rgbw_use_optimistic_color_marker_values(
+async def test_rgb_and_rgbw_use_optimistic_color_marker_values(
     mode: str,
     color_key: str,
     color: tuple[int, ...],
@@ -967,10 +968,10 @@ def test_rgb_and_rgbw_use_optimistic_color_marker_values(
         assert coordinator.optimistic_writes == expected
         assert light.rgb_color == color if mode == "rgb" else light.rgbw_color == color
 
-    asyncio.run(run())
+    await run()
 
 
-def test_rgb_turn_on_restores_last_nonzero_color_after_off_poll() -> None:
+async def test_rgb_turn_on_restores_last_nonzero_color_after_off_poll() -> None:
     async def run() -> None:
         coordinator = FakeCoordinator(
             {
@@ -1006,7 +1007,7 @@ def test_rgb_turn_on_restores_last_nonzero_color_after_off_poll() -> None:
         ]
         assert light.rgb_color == (12, 34, 56)
 
-    asyncio.run(run())
+    await run()
 
 
 @pytest.mark.parametrize(
@@ -1060,7 +1061,7 @@ def test_master_connectivity_sensor_reports_cycle_watchdog() -> None:
     assert entity.available is True
 
 
-def test_number_reads_signed_word_and_writes_word() -> None:
+async def test_number_reads_signed_word_and_writes_word() -> None:
     async def run() -> None:
         coordinator = FakeCoordinator({"IPM1:M101": "65535"})
         number = _entity(
@@ -1079,10 +1080,10 @@ def test_number_reads_signed_word_and_writes_word() -> None:
         await number.async_set_native_value(-10)
         assert coordinator.commands[-1] == ("word", "IPM1:M101", 65526)
 
-    asyncio.run(run())
+    await run()
 
 
-def test_cover_stop_repeats_last_direction_impulse() -> None:
+async def test_cover_stop_repeats_last_direction_impulse() -> None:
     async def run() -> None:
         coordinator = FakeCoordinator()
         cover = _entity(
@@ -1103,7 +1104,7 @@ def test_cover_stop_repeats_last_direction_impulse() -> None:
             DEFAULT_PULSE_MS,
         )
 
-    asyncio.run(run())
+    await run()
 
 
 def test_cover_without_position_reports_unknown_closed_state() -> None:
@@ -1121,7 +1122,7 @@ def test_cover_without_position_reports_unknown_closed_state() -> None:
     assert cover.state is None
 
 
-def test_cover_tilt_sends_two_impulses() -> None:
+async def test_cover_tilt_sends_two_impulses() -> None:
     async def run() -> None:
         coordinator = FakeCoordinator()
         cover = _entity(
@@ -1141,10 +1142,10 @@ def test_cover_tilt_sends_two_impulses() -> None:
             ("pulse", "IPM1:NE1.1", DEFAULT_PULSE_MS),
         ]
 
-    asyncio.run(run())
+    await run()
 
 
-def test_optimistic_state_is_visible_before_refresh_completes() -> None:
+async def test_optimistic_state_is_visible_before_refresh_completes() -> None:
     async def run() -> None:
         refresh_started = asyncio.Event()
         release_refresh = asyncio.Event()
@@ -1170,10 +1171,10 @@ def test_optimistic_state_is_visible_before_refresh_completes() -> None:
         release_refresh.set()
         await write
 
-    asyncio.run(run())
+    await run()
 
 
-def test_optimistic_state_is_visible_while_http_command_is_pending() -> None:
+async def test_optimistic_state_is_visible_while_http_command_is_pending() -> None:
     async def run() -> None:
         send_started = asyncio.Event()
         release_send = asyncio.Event()
@@ -1198,10 +1199,10 @@ def test_optimistic_state_is_visible_while_http_command_is_pending() -> None:
         await write
         assert coordinator._optimistic_states["IPM1:M1"][1] is not None
 
-    asyncio.run(run())
+    await run()
 
 
-def test_failed_pending_send_clears_immediate_optimistic_state() -> None:
+async def test_failed_pending_send_clears_immediate_optimistic_state() -> None:
     async def run() -> None:
         send_started = asyncio.Event()
         release_send = asyncio.Event()
@@ -1228,10 +1229,10 @@ def test_failed_pending_send_clears_immediate_optimistic_state() -> None:
         assert coordinator.get_bit("IPM1:M1") is False
         assert "IPM1:M1" not in coordinator._optimistic_states
 
-    asyncio.run(run())
+    await run()
 
 
-def test_byte_optimistic_state_overrides_stale_pool_during_pending_send() -> None:
+async def test_byte_optimistic_state_overrides_stale_pool_during_pending_send() -> None:
     async def run() -> None:
         send_started = asyncio.Event()
         release_send = asyncio.Event()
@@ -1256,10 +1257,10 @@ def test_byte_optimistic_state_overrides_stale_pool_during_pending_send() -> Non
         release_send.set()
         await write
 
-    asyncio.run(run())
+    await run()
 
 
-def test_failed_send_does_not_set_optimistic_state() -> None:
+async def test_failed_send_does_not_set_optimistic_state() -> None:
     async def run() -> None:
         class Api:
             async def async_send_command(
@@ -1273,10 +1274,10 @@ def test_failed_send_does_not_set_optimistic_state() -> None:
         assert coordinator.get_bit("IPM1:M1") is False
         assert coordinator._optimistic_states == {}
 
-    asyncio.run(run())
+    await run()
 
 
-def test_concurrent_writes_to_same_marker_are_serialized_and_latest_wins() -> None:
+async def test_concurrent_writes_to_same_marker_are_serialized_and_latest_wins() -> None:
     async def run() -> None:
         commands: list[bool] = []
         in_flight = 0
@@ -1303,10 +1304,10 @@ def test_concurrent_writes_to_same_marker_are_serialized_and_latest_wins() -> No
         assert max_in_flight == 1
         assert coordinator.get_bit("IPM1:M1") is False
 
-    asyncio.run(run())
+    await run()
 
 
-def test_optimistic_state_expires_after_hold_timer() -> None:
+async def test_optimistic_state_expires_after_hold_timer() -> None:
     async def run() -> None:
         class Api:
             async def async_send_command(
@@ -1320,7 +1321,7 @@ def test_optimistic_state_expires_after_hold_timer() -> None:
         await asyncio.sleep(0.02)
         assert coordinator.get_bit("IPM1:M1") is False
 
-    asyncio.run(run())
+    await run()
 
 
 def test_sensor_combines_high_and_low_byte_with_scale() -> None:
@@ -1341,7 +1342,7 @@ def test_sensor_combines_high_and_low_byte_with_scale() -> None:
     assert sensor.native_value == 151.0
 
 
-def test_switch_reads_state_and_writes_command_marker() -> None:
+async def test_switch_reads_state_and_writes_command_marker() -> None:
     async def run() -> None:
         coordinator = FakeCoordinator({"IPM1:M1.1": "1"})
         switch = _entity(
@@ -1359,10 +1360,10 @@ def test_switch_reads_state_and_writes_command_marker() -> None:
         assert coordinator.commands[-1] == ("bit", "IPM1:NA1.1", False)
         assert switch.is_on is False
 
-    asyncio.run(run())
+    await run()
 
 
-def test_button_uses_entity_pulse_override() -> None:
+async def test_button_uses_entity_pulse_override() -> None:
     async def run() -> None:
         coordinator = FakeCoordinator()
         button = _entity(
@@ -1378,10 +1379,10 @@ def test_button_uses_entity_pulse_override() -> None:
         await button.async_press()
         assert coordinator.commands[-1] == ("pulse", "IPM1:NE1.1", 75)
 
-    asyncio.run(run())
+    await run()
 
 
-def test_climate_scales_temperature_and_writes_setpoint() -> None:
+async def test_climate_scales_temperature_and_writes_setpoint() -> None:
     async def run() -> None:
         coordinator = FakeCoordinator(
             {
@@ -1418,7 +1419,7 @@ def test_climate_scales_temperature_and_writes_setpoint() -> None:
         assert ("IPM1:NE1.1", 1) in coordinator.optimistic_writes
         assert ("IPM1:M92", 45) in coordinator.optimistic_writes
 
-    asyncio.run(run())
+    await run()
 
 
 def test_climate_default_temperature_mapping_is_byte_plus_five() -> None:
@@ -1483,7 +1484,256 @@ def test_climate_preset_mode_is_unknown_when_marker_value_is_missing() -> None:
     assert climate.preset_mode is None
 
 
-def test_coordinator_serializes_pulses_for_same_marker() -> None:
+def _climate_config(**overrides: Any) -> dict[str, Any]:
+    config: dict[str, Any] = {
+        "id": "kuehlraum",
+        "name": "Kühlraum",
+        "platform": "climate",
+        "current_temp_marker": "IPM1:M220",
+        "target_temp_marker": "IPM1:M221",
+    }
+    config.update(overrides)
+    return config
+
+
+async def test_climate_writes_negative_setpoint_as_twos_complement() -> None:
+    coordinator = FakeCoordinator({"IPM1:M220": "240", "IPM1:M221": "236"})
+    climate = _entity(
+        IsygltClimate,
+        coordinator,
+        _climate_config(min_temp=-30, max_temp=10, hvac_mode="cool"),
+    )
+    assert climate.current_temperature == -16
+    assert climate.target_temperature == -20
+    await climate.async_set_temperature(temperature=-18)
+    assert coordinator.commands[-1] == ("byte", "IPM1:M221", 238)
+    assert climate.target_temperature == -18
+
+
+
+async def test_climate_negative_setpoint_with_half_degree_scale() -> None:
+    coordinator = FakeCoordinator({"IPM1:M220": "0", "IPM1:M221": "0"})
+    climate = _entity(
+        IsygltClimate,
+        coordinator,
+        _climate_config(min_temp=-10, max_temp=30, temperature_scale=0.5),
+    )
+    assert climate.target_temperature_step == 0.5
+    await climate.async_set_temperature(temperature=-2.5)
+    assert coordinator.commands[-1] == ("byte", "IPM1:M221", 251)
+    assert climate.target_temperature == -2.5
+
+
+
+async def test_climate_unsigned_byte_mode_with_offset() -> None:
+    coordinator = FakeCoordinator({"IPM1:M220": "200", "IPM1:M221": "90"})
+    climate = _entity(
+        IsygltClimate,
+        coordinator,
+        _climate_config(
+            mode="byte",
+            temperature_scale=0.5,
+            temperature_offset=-40,
+            min_temp=-30,
+            max_temp=60,
+        ),
+    )
+    assert climate.current_temperature == 60
+    assert climate.target_temperature == 5
+    await climate.async_set_temperature(temperature=-20)
+    assert coordinator.commands[-1] == ("byte", "IPM1:M221", 40)
+
+
+
+async def test_climate_rejects_setpoint_outside_range() -> None:
+    from homeassistant.components.climate.const import HVACMode
+    from homeassistant.exceptions import ServiceValidationError
+
+    coordinator = FakeCoordinator({"IPM1:M220": "20", "IPM1:M221": "21"})
+    climate = _entity(IsygltClimate, coordinator, _climate_config())
+    with pytest.raises(ServiceValidationError):
+        await climate.async_set_temperature(temperature=-5)
+    with pytest.raises(ServiceValidationError):
+        await climate.async_set_hvac_mode(HVACMode.COOL)
+    assert coordinator.commands == []
+
+
+
+async def test_climate_writes_preset_setpoint_markers_and_shows_effective_value() -> None:
+    coordinator = FakeCoordinator(
+        {"IPM1:M90": "21", "IPM1:M92": "20", "IPM1:NE1.1": "0"}
+    )
+    climate = _entity(
+        IsygltClimate,
+        coordinator,
+        {
+            "id": "kueche",
+            "name": "Heizung Küche",
+            "current_temp_marker": "IPM1:M90",
+            "target_temp_marker": "IPM1:M92",
+            "target_temp_write_marker": "IPM1:SM101",
+            "comfort_target_temp_write_marker": "IPM1:SM103",
+            "comfort_marker": "IPM1:NE1.1",
+        },
+    )
+    await climate.async_set_temperature(temperature=19)
+    assert coordinator.commands[-1] == ("byte", "IPM1:SM101", 19)
+    assert coordinator.optimistic_writes[-1] == ("IPM1:M92", 19)
+    await climate.async_set_preset_mode("comfort")
+    await climate.async_set_temperature(temperature=23)
+    assert coordinator.commands[-1] == ("byte", "IPM1:SM103", 23)
+    assert climate.target_temperature == 23
+
+
+
+async def test_climate_day_marker_switches_day_night_and_comfort_presets() -> None:
+    coordinator = FakeCoordinator(
+        {"IPM1:M90": "21", "IPM1:M92": "21", "IPM1:NE1.1": "0", "IPM1:NE7.1": "1"}
+    )
+    climate = _entity(
+        IsygltClimate,
+        coordinator,
+        {
+            "id": "kueche",
+            "name": "Heizung Küche",
+            "current_temp_marker": "IPM1:M90",
+            "target_temp_marker": "IPM1:M92",
+            "comfort_marker": "IPM1:NE1.1",
+            "day_marker": "IPM1:NE7.1",
+        },
+    )
+    assert climate.preset_modes == ["home", "sleep", "comfort"]
+    assert climate.preset_mode == "home"
+
+    await climate.async_set_preset_mode("sleep")
+    assert coordinator.commands[-2:] == [
+        ("bit", "IPM1:NE1.1", False),
+        ("bit", "IPM1:NE7.1", False),
+    ]
+    assert climate.preset_mode == "sleep"
+
+    await climate.async_set_preset_mode("comfort")
+    assert coordinator.commands[-1] == ("bit", "IPM1:NE1.1", True)
+    assert climate.preset_mode == "comfort"
+
+    await climate.async_set_preset_mode("home")
+    assert coordinator.commands[-2:] == [
+        ("bit", "IPM1:NE1.1", False),
+        ("bit", "IPM1:NE7.1", True),
+    ]
+    assert climate.preset_mode == "home"
+
+    # Without write markers the setpoint goes straight to the controller.
+    await climate.async_set_temperature(temperature=19)
+    assert coordinator.commands[-1] == ("byte", "IPM1:M92", 19)
+
+
+
+async def test_climate_day_marker_without_comfort_marker() -> None:
+    coordinator = FakeCoordinator({"IPM1:NE7.1": "0"})
+    climate = _entity(
+        IsygltClimate,
+        coordinator,
+        _climate_config(day_marker="IPM1:NE7.1"),
+    )
+    assert climate.preset_modes == ["home", "sleep"]
+    assert climate.preset_mode == "sleep"
+    await climate.async_set_preset_mode("home")
+    assert coordinator.commands == [("bit", "IPM1:NE7.1", True)]
+    from homeassistant.exceptions import ServiceValidationError
+
+    with pytest.raises(ServiceValidationError):
+        await climate.async_set_preset_mode("comfort")
+
+
+
+def test_coordinator_polls_climate_day_marker_as_bit() -> None:
+    markers = IsygltDataUpdateCoordinator._collect_markers(
+        [_climate_config(day_marker="IPM1:NE7.1")]
+    )
+    assert ("IPM1:NE7.1", "BIT") in markers
+
+
+def test_climate_cool_mode_reports_cooling_action() -> None:
+    climate = _entity(
+        IsygltClimate,
+        FakeCoordinator({"IPM1:NA1.5": "1"}),
+        _climate_config(
+            hvac_mode="cool", valve_marker="IPM1:NA1.5", min_temp=-30
+        ),
+    )
+    assert climate.hvac_mode.value == "cool"
+    assert climate.hvac_modes == [climate.hvac_mode]
+    assert climate.hvac_action.value == "cooling"
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"mode": "word"}, "invalid mode"),
+        ({"hvac_mode": "auto"}, "invalid hvac_mode"),
+        ({"min_temp": 30, "max_temp": 20}, "min_temp < max_temp"),
+        ({"temperature_step": 0}, "positive temperature_step"),
+        ({"mode": "byte", "min_temp": -5}, "cannot be encoded"),
+        ({"min_temp": -200}, "cannot be encoded"),
+        ({"temperature_offset": "x"}, "must be numeric"),
+    ],
+)
+def test_manifest_rejects_invalid_climate_settings(
+    overrides: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ConfigEntryError, match=message):
+        _validate_manifest(
+            {
+                "schema_version": 1,
+                "master": {"alias": "IPM1"},
+                "entities": [_climate_config(**overrides)],
+            }
+        )
+
+
+def test_manifest_accepts_negative_climate_range() -> None:
+    _validate_manifest(
+        {
+            "schema_version": 1,
+            "master": {"alias": "IPM1"},
+            "entities": [
+                _climate_config(
+                    min_temp=-30,
+                    max_temp=10,
+                    hvac_mode="cool",
+                    target_temp_write_marker="IPM1:SM101",
+                )
+            ],
+        }
+    )
+
+
+async def test_coordinator_holds_negative_climate_setpoint_optimistically() -> None:
+    class Api:
+        def __init__(self) -> None:
+            self.commands: list[tuple[str, str, int]] = []
+
+        async def async_send_command(self, cmd: str, marker: str, value: int) -> None:
+            self.commands.append((cmd, marker, value))
+
+    api = Api()
+    coordinator = _optimistic_coordinator(api)
+    coordinator.data = {"IPM1:M220": "20", "IPM1:M221": "5"}
+    coordinator.manifest = {"locations": []}
+    coordinator.config_entry = SimpleNamespace(entry_id="entry")
+    climate = IsygltClimate(
+        coordinator, _climate_config(min_temp=-20), {}
+    )
+    await climate.async_set_temperature(temperature=-5)
+    assert api.commands == [("WRITE_BYTE", "IPM1:M221", 251)]
+    assert climate.target_temperature == -5
+    for handle in coordinator._optimistic_expiry_handles.values():
+        handle.cancel()
+
+
+
+async def test_coordinator_serializes_pulses_for_same_marker() -> None:
     class Api:
         def __init__(self) -> None:
             self.active = 0
@@ -1508,10 +1758,10 @@ def test_coordinator_serializes_pulses_for_same_marker() -> None:
         assert api.max_active == 1
         assert api.events == ["start", "end", "start", "end"]
 
-    asyncio.run(run())
+    await run()
 
 
-def test_coordinator_shutdown_cancels_optimistic_timer_handles(
+async def test_coordinator_shutdown_cancels_optimistic_timer_handles(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     shutdown_called = False
@@ -1536,7 +1786,7 @@ def test_coordinator_shutdown_cancels_optimistic_timer_handles(
         assert all(handle.cancelled() for handle in handles.values())
         assert coordinator._optimistic_expiry_handles == {}
 
-    asyncio.run(run())
+    await run()
     assert shutdown_called
 
 

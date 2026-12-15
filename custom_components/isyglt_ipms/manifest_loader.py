@@ -10,7 +10,14 @@ import yaml
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError
 
-from .const import LIGHT_MODES, NUMERIC_MODES, PLATFORMS
+from .const import (
+    CLIMATE_HVAC_MODES,
+    CLIMATE_MODES,
+    LIGHT_MODES,
+    NUMERIC_MODES,
+    PLATFORMS,
+)
+from .numeric import encode_numeric
 
 _LIGHT_MODES = set(LIGHT_MODES)
 _NUMERIC_MODES = set(NUMERIC_MODES)
@@ -19,6 +26,7 @@ _PLATFORM_MODES = {
     "light": _LIGHT_MODES,
     "number": _NUMERIC_MODES,
     "sensor": _NUMERIC_MODES,
+    "climate": set(CLIMATE_MODES),
 }
 _REQUIRED_MARKERS = {
     "switch": ("state_marker",),
@@ -295,7 +303,15 @@ def _validate_manifest(manifest: Any) -> None:
                     f"Entity {entity['id']!r} field {field!r} must be a non-empty "
                     "string marker"
                 )
-        for field in ("scale", "offset", "temperature_scale"):
+        for field in (
+            "scale",
+            "offset",
+            "temperature_scale",
+            "temperature_offset",
+            "min_temp",
+            "max_temp",
+            "temperature_step",
+        ):
             value = entity.get(field)
             if value is not None and (
                 isinstance(value, bool) or not isinstance(value, (int, float))
@@ -333,6 +349,8 @@ def _validate_manifest(manifest: Any) -> None:
                     f"Number {entity['id']!r} requires min_value < max_value "
                     "and a positive numeric step"
                 )
+        if platform == "climate":
+            _validate_climate(entity)
         if platform == "light" and mode == "dimmer_tw":
             minimum = entity.get("min_kelvin", 2700)
             maximum = entity.get("max_kelvin", 6500)
@@ -346,3 +364,34 @@ def _validate_manifest(manifest: Any) -> None:
                 raise ConfigEntryError(
                     f"Light {entity['id']!r} requires min_kelvin below max_kelvin"
                 )
+
+
+def _validate_climate(entity: dict[str, Any]) -> None:
+    """Check climate ranges fit the configured byte encoding."""
+    entity_id = entity["id"]
+    hvac_mode = entity.get("hvac_mode", "heat")
+    if hvac_mode not in CLIMATE_HVAC_MODES:
+        raise ConfigEntryError(
+            f"Climate {entity_id!r} has invalid hvac_mode {hvac_mode!r}; "
+            f"expected {', '.join(CLIMATE_HVAC_MODES)}"
+        )
+    minimum = entity.get("min_temp", 5)
+    maximum = entity.get("max_temp", 35)
+    step = entity.get("temperature_step", entity.get("temperature_scale", 1.0))
+    if minimum >= maximum or step <= 0:
+        raise ConfigEntryError(
+            f"Climate {entity_id!r} requires min_temp < max_temp and a "
+            "positive temperature_step"
+        )
+    mode = entity.get("mode", "signed_byte")
+    scale = entity.get("temperature_scale", 1.0)
+    offset = entity.get("temperature_offset", 0.0)
+    for field, value in (("min_temp", minimum), ("max_temp", maximum)):
+        try:
+            encode_numeric(value, mode, scale, offset)
+        except ValueError as err:
+            raise ConfigEntryError(
+                f"Climate {entity_id!r} {field} {value} cannot be encoded as "
+                f"{mode} with temperature_scale {scale} and temperature_offset "
+                f"{offset}"
+            ) from err
