@@ -26,7 +26,7 @@ Diese User Stories definieren die schrittweise Umsetzung der Home Assistant Cust
 
 **Akzeptanzkriterien:**
 
-* `async_read_pool(markers: list[tuple[str, str]]) -> dict` sendet `POST /ipms/jsonpooldata` mit `reqDataSet` (`masterMarker`, `valueType` `BIT`|`BYTE`, `length: 1`), parst `dataItems` in ein Dictionary `{marker: raw_value}` und liefert zusätzlich `poolStatus` und `masterCycleSet` zurück.
+* `async_read_pool(markers: list[tuple[str, str]]) -> dict` sendet `POST /ipms/jsonpooldata` mit `reqDataSet` (`masterMarker`, `valueType` `BIT`|`BYTE`|`WORD`, `length: 1`; einzelne Merker von `number`/`sensor` mit `mode: word`/`signed_word` werden als `WORD` abgefragt), parst `dataItems` in ein Dictionary `{marker: raw_value}` und liefert zusätzlich `poolStatus` und `masterCycleSet` zurück.
 
 * `async_send_command(cmd: str, marker: str, value: int)` sendet `POST /ipms/ajaxcmdproxy` mit Query-Parameter `{"$MCRQC$": "1"}` und form-encoded Body (`CMD`, `ID`, `MARKER`, `VALUE`).
 
@@ -136,7 +136,7 @@ Diese User Stories definieren die schrittweise Umsetzung der Home Assistant Cust
 
 * `async_close_cover` sendet einen Impuls (`pulse_ms`) auf `down_marker` und merkt sich `"down"` als letzte Fahrtrichtung.
 
-* `async_stop_cover` prüft `moving_up_marker` / `moving_down_marker` (falls vorhanden) oder die zuletzt ausgelöste Fahrtrichtung und sendet erneut einen Impuls auf den entsprechenden Richtungs-Merker (falls keine Richtung bekannt ist, auf `up_marker`).
+* `async_stop_cover` prüft `moving_up_marker` / `moving_down_marker` (falls vorhanden) oder die zuletzt ausgelöste Fahrtrichtung und sendet erneut einen Impuls auf den entsprechenden Richtungs-Merker Ist keine Richtung bekannt, wird kein Impuls gesendet: melden beide Fahrt-Merker Stillstand, passiert nichts, sonst meldet der Dienst einen `HomeAssistantError`, damit nie versehentlich in eine Richtung gefahren wird.
 
 * Ist `tilt_step_ms` konfiguriert, registriert das `cover` die Tilt-Features `CoverEntityFeature.OPEN_TILT` und `CoverEntityFeature.CLOSE_TILT` (ohne `SET_TILT_POSITION` / ohne Slider): `async_open_cover_tilt` bzw. `async_close_cover_tilt` sendet einen Start-Impuls auf `up_marker` bzw. `down_marker`, wartet `tilt_step_ms` und sendet sofort einen zweiten Stopp-Impuls auf denselben Merker. Ein Lock pro Entität verhindert überlappende Tipp-Sequenzen bei schnellem Mehrfachklick.
 
