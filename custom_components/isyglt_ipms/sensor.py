@@ -27,7 +27,7 @@ async def async_setup_entry(
 
 
 class IsygltSensor(IsygltEntity, SensorEntity):
-    """A byte/word sensor, optionally combining high and low bytes."""
+    """A byte or word sensor (words are read as WORD: marker high, next low)."""
 
     def __init__(self, coordinator: Any, config: dict[str, Any], areas: dict[str, str]) -> None:
         super().__init__(coordinator, config, areas)
@@ -44,23 +44,6 @@ class IsygltSensor(IsygltEntity, SensorEntity):
     @property
     def native_value(self) -> float | int | None:
         """Return the decoded sensor value."""
-        config = self.entity_config
-        high_marker = config.get("high_marker")
-        low_marker = config.get("low_marker")
-        if high_marker is not None or low_marker is not None:
-            if high_marker is None or low_marker is None:
-                return None
-            high = self.coordinator.get_byte(high_marker)
-            low = self.coordinator.get_byte(low_marker)
-            raw = None
-        else:
-            marker = config["state_marker"]
-            raw = (
-                self.coordinator.get_byte(marker)
-                if self._mode in ("byte", "signed_byte")
-                else self.coordinator.get_int(marker)
-            )
-            high = low = None
-
-        decoded = decode_numeric(raw, self._mode, high=high, low=low)
+        raw = self.coordinator.get_int(self.entity_config["state_marker"])
+        decoded = decode_numeric(raw, self._mode)
         return scaled_value(decoded, self._scale, self._offset)

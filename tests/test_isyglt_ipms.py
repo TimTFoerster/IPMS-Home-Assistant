@@ -343,22 +343,24 @@ def test_floor_icons_are_selected_automatically() -> None:
     assert _default_floor_icon("Keller") == "mdi:home-floor-negative-1"
 
 
-def test_options_override_connection_fields_and_legacy_entries_are_supported() -> None:
-    legacy_entry = SimpleNamespace(
+def test_options_override_connection_fields() -> None:
+    entry = SimpleNamespace(
         data={
-            "ipms_url": "https://192.168.178.71:8443/custom/ipms",
+            CONF_IPMS_SCHEME: "https://",
+            CONF_IPMS_HOST: "192.168.178.71",
+            CONF_IPMS_PORT: 8443,
+            CONF_IPMS_API_PATH: "/custom/ipms",
             CONF_MASTER_ALIAS: "IPM1",
             CONF_MANIFEST_PATH: "isyglt/ipm1.yaml",
         },
         options={},
     )
-    legacy_settings = get_config_entry_settings(legacy_entry)
-    assert build_ipms_url(legacy_settings) == (
+    assert build_ipms_url(get_config_entry_settings(entry)) == (
         "https://192.168.178.71:8443/custom/ipms"
     )
 
     updated_entry = SimpleNamespace(
-        data=legacy_entry.data,
+        data=entry.data,
         options={
             CONF_IPMS_SCHEME: "http://",
             CONF_IPMS_HOST: "192.168.178.72",
@@ -671,20 +673,11 @@ async def test_config_flow_connection_check_reads_dummy_marker(
     assert api_urls == ["http://host:8080/ipms"]
 
 
-@pytest.mark.parametrize(
-    ("field", "item"),
-    [
-        ("responseDataSet", {"masterMarker": "IPM1:M56", "value": "180"}),
-        ("dataItems", {"m": "IPM1:M56", "v": "180"}),
-        ("responseDataSet", {"m": "IPM1:M56", "v": "180"}),
-        ("dataItems", {"masterMarker": "IPM1:M56", "value": "180"}),
-    ],
-)
-async def test_jsonpooldata_supports_current_and_legacy_response_shapes(
+async def test_jsonpooldata_parses_data_items(
     monkeypatch: pytest.MonkeyPatch,
-    field: str,
-    item: dict[str, str],
 ) -> None:
+    field = "dataItems"
+    item = {"m": "IPM1:M56", "v": "180", "av": None}
     async def run() -> None:
         session = FakeSession()
         session.response.payload = {
@@ -1327,8 +1320,8 @@ async def test_optimistic_state_expires_after_hold_timer() -> None:
     await run()
 
 
-def test_sensor_combines_high_and_low_byte_with_scale() -> None:
-    coordinator = FakeCoordinator({"IPM1:NE50": "1", "IPM1:NE51": "44"})
+def test_word_sensor_applies_scale() -> None:
+    coordinator = FakeCoordinator({"IPM1:NE50": "300"})
     sensor = _entity(
         IsygltSensor,
         coordinator,
@@ -1336,13 +1329,31 @@ def test_sensor_combines_high_and_low_byte_with_scale() -> None:
             "id": "lux",
             "name": "Lux",
             "mode": "word",
-            "high_marker": "IPM1:NE50",
-            "low_marker": "IPM1:NE51",
+            "state_marker": "IPM1:NE50",
             "scale": 0.5,
             "offset": 1,
         },
     )
     assert sensor.native_value == 151.0
+
+
+def test_manifest_rejects_high_and_low_marker() -> None:
+    with pytest.raises(ConfigEntryError, match="mode: word"):
+        _validate_manifest(
+            {
+                "schema_version": 1,
+                "master": {"alias": "IPM1"},
+                "entities": [
+                    {
+                        "id": "lux",
+                        "platform": "sensor",
+                        "mode": "word",
+                        "high_marker": "IPM1:NE50",
+                        "low_marker": "IPM1:NE51",
+                    }
+                ],
+            }
+        )
 
 
 async def test_switch_reads_state_and_writes_command_marker() -> None:
@@ -1803,13 +1814,6 @@ def test_word_markers_are_polled_as_word() -> None:
                 {"id": "s1", "platform": "sensor", "mode": "word", "state_marker": "IPM1:NE30"},
                 {"id": "s2", "platform": "sensor", "mode": "signed_word", "state_marker": "IPM1:NE32"},
                 {"id": "s3", "platform": "sensor", "mode": "signed_byte", "state_marker": "IPM1:NE34"},
-                {
-                    "id": "s4",
-                    "platform": "sensor",
-                    "mode": "word",
-                    "high_marker": "IPM1:NE50",
-                    "low_marker": "IPM1:NE51",
-                },
             ]
         )
     )
@@ -1820,8 +1824,6 @@ def test_word_markers_are_polled_as_word() -> None:
         "IPM1:NE30": "WORD",
         "IPM1:NE32": "WORD",
         "IPM1:NE34": "BYTE",
-        "IPM1:NE50": "BYTE",
-        "IPM1:NE51": "BYTE",
     }
 
 

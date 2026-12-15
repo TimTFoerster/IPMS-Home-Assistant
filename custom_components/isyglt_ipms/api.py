@@ -122,9 +122,7 @@ class IsygltApiClient:
 
         if not isinstance(payload, dict):
             raise IsygltConnectionError("IPMS returned an invalid jsonpooldata response")
-        data_items = payload.get("responseDataSet")
-        if not isinstance(data_items, list):
-            data_items = payload.get("dataItems")
+        data_items = payload.get("dataItems")
         if data_items is None:
             data_items = []
         if not isinstance(data_items, list):
@@ -139,8 +137,8 @@ class IsygltApiClient:
         for item in data_items:
             if not isinstance(item, dict):
                 continue
-            marker = item.get("masterMarker", item.get("m"))
-            value = item.get("value", item.get("v"))
+            marker = item.get("m")
+            value = item.get("v")
             if isinstance(marker, str) and value != POOL_ITEM_ERROR:
                 data[marker] = value
 

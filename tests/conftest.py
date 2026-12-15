@@ -18,7 +18,6 @@ from custom_components.isyglt_ipms.const import (
     CONF_IPMS_HOST,
     CONF_IPMS_PORT,
     CONF_IPMS_SCHEME,
-    CONF_IPMS_URL,
     CONF_MANIFEST_PATH,
     CONF_MASTER_ALIAS,
     CONF_PULSE_MS,
@@ -73,11 +72,15 @@ def entry_data(server: MockIpmsServer, **overrides: Any) -> dict[str, Any]:
         CONF_PULSE_MS: PULSE_MS,
     }
     data.update(overrides)
-    data[CONF_IPMS_URL] = (
+    return data
+
+
+def entry_url(data: dict[str, Any]) -> str:
+    """Return the normalized IPMS URL of config entry data."""
+    return (
         f"http://{data[CONF_IPMS_HOST]}:{data[CONF_IPMS_PORT]}"
         f"{data[CONF_IPMS_API_PATH]}"
     )
-    return data
 
 
 @pytest.fixture
@@ -112,7 +115,7 @@ def config_entry(
         domain=DOMAIN,
         title=ipms_server.master_alias,
         data=data,
-        unique_id=f"{data[CONF_IPMS_URL]}#{ipms_server.master_alias}",
+        unique_id=f"{entry_url(data)}#{ipms_server.master_alias}",
     )
     entry.add_to_hass(hass)
     return entry

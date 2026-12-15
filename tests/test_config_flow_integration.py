@@ -14,20 +14,17 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.isyglt_ipms.const import (
     CONF_IPMS_PORT,
-    CONF_IPMS_URL,
     CONF_MANIFEST_PATH,
     CONF_SCAN_INTERVAL,
     DOMAIN,
 )
 
-from .conftest import entry_data
+from .conftest import entry_data, entry_url
 from .ipms_mock import MockIpmsServer
 
 
 def _user_input(server: MockIpmsServer, **overrides: Any) -> dict[str, Any]:
-    data = entry_data(server, **overrides)
-    data.pop(CONF_IPMS_URL)
-    return data
+    return entry_data(server, **overrides)
 
 
 @pytest.fixture
@@ -63,7 +60,7 @@ async def test_user_flow_creates_entry_and_sets_up(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "IPM1"
     expected_url = f"http://127.0.0.1:{flow_env.port}/ipms"
-    assert result["data"][CONF_IPMS_URL] == expected_url
+    assert "ipms_url" not in result["data"]
     entry = result["result"]
     assert entry.unique_id == f"{expected_url}#IPM1"
     assert entry.state is ConfigEntryState.LOADED
@@ -84,7 +81,7 @@ async def test_user_flow_aborts_on_duplicate(
     MockConfigEntry(
         domain=DOMAIN,
         data=data,
-        unique_id=f"{data[CONF_IPMS_URL]}#IPM1",
+        unique_id=f"{entry_url(data)}#IPM1",
     ).add_to_hass(hass)
 
     result = await _start_user_flow(hass)

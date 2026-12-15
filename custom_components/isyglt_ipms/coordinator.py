@@ -117,13 +117,7 @@ class IsygltDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             elif platform == "number":
                 fields["marker"] = _numeric_pool_type(mode)
             elif platform == "sensor":
-                fields.update(
-                    {
-                        "state_marker": _numeric_pool_type(mode),
-                        "high_marker": "BYTE",
-                        "low_marker": "BYTE",
-                    }
-                )
+                fields["state_marker"] = _numeric_pool_type(mode)
             elif platform == "climate":
                 fields.update(
                     {

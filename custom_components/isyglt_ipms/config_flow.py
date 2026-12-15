@@ -7,7 +7,6 @@ import errno
 import logging
 import socket
 from typing import Any
-from urllib.parse import urlsplit
 
 import aiohttp
 import voluptuous as vol
@@ -27,7 +26,6 @@ from .const import (
     CONF_IPMS_HOST,
     CONF_IPMS_PORT,
     CONF_IPMS_SCHEME,
-    CONF_IPMS_URL,
     CONF_MANIFEST_PATH,
     CONF_MASTER_ALIAS,
     CONF_PULSE_MS,
@@ -104,22 +102,8 @@ def _config_entry_unique_id(ipms_url: str, master_alias: str) -> str:
 
 
 def get_config_entry_settings(entry: config_entries.ConfigEntry) -> dict[str, Any]:
-    """Return effective settings, including legacy URL-only config entries."""
+    """Return effective settings: entry data overridden by options."""
     settings = {**entry.data, **entry.options}
-    if not all(field in settings for field in _CONNECTION_FIELDS):
-        legacy_url = settings.get(CONF_IPMS_URL)
-        if legacy_url:
-            parsed = urlsplit(legacy_url)
-            settings.setdefault(
-                CONF_IPMS_SCHEME, f"{parsed.scheme.lower()}://"
-            )
-            settings.setdefault(CONF_IPMS_HOST, parsed.hostname or "")
-            settings.setdefault(
-                CONF_IPMS_PORT,
-                parsed.port
-                or (443 if parsed.scheme.lower() == "https" else DEFAULT_IPMS_PORT),
-            )
-            settings.setdefault(CONF_IPMS_API_PATH, parsed.path or DEFAULT_IPMS_API_PATH)
     settings.setdefault(CONF_IPMS_SCHEME, DEFAULT_IPMS_SCHEME)
     settings.setdefault(CONF_IPMS_HOST, "")
     settings.setdefault(CONF_IPMS_PORT, DEFAULT_IPMS_PORT)
@@ -261,10 +245,7 @@ class IsygltConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
                     title=user_input[CONF_MASTER_ALIAS],
-                    data={
-                        **user_input,
-                        CONF_IPMS_URL: ipms_url,
-                    },
+                    data=user_input,
                 )
 
         return self.async_show_form(

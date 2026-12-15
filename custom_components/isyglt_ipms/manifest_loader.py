@@ -34,6 +34,7 @@ _REQUIRED_MARKERS = {
     "binary_sensor": ("state_marker",),
     "button": ("command_marker",),
     "number": ("marker",),
+    "sensor": ("state_marker",),
     "climate": ("current_temp_marker", "target_temp_marker"),
 }
 _LIGHT_MARKERS = {
@@ -294,6 +295,13 @@ def _validate_manifest(manifest: Any) -> None:
             required_markers = _LIGHT_MARKERS[mode]
         else:
             required_markers = _REQUIRED_MARKERS.get(platform, ())
+        if platform == "sensor" and (
+            "high_marker" in entity or "low_marker" in entity
+        ):
+            raise ConfigEntryError(
+                f"Sensor {entity['id']!r}: high_marker/low_marker are no longer "
+                "supported; use mode: word with state_marker set to the high byte"
+            )
         missing_markers = [
             marker for marker in required_markers if not entity.get(marker)
         ]
@@ -308,17 +316,6 @@ def _validate_manifest(manifest: Any) -> None:
             raise ConfigEntryError(
                 f"Cover {entity['id']!r} requires up_marker and down_marker"
             )
-        if platform == "sensor":
-            paired_markers = (entity.get("high_marker"), entity.get("low_marker"))
-            if any(paired_markers) and not all(paired_markers):
-                raise ConfigEntryError(
-                    f"Sensor {entity['id']!r} must define both high_marker and low_marker"
-                )
-            if not all(paired_markers) and not entity.get("state_marker"):
-                raise ConfigEntryError(
-                    f"Sensor {entity['id']!r} requires state_marker or both "
-                    "high_marker and low_marker"
-                )
         for field, marker in entity.items():
             if field.endswith("_marker") and marker is not None and (
                 not isinstance(marker, str) or not marker

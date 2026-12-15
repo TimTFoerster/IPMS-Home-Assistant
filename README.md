@@ -228,8 +228,7 @@ entities:
     device_class: "illuminance"
     unit_of_measurement: "lx"
     location_id: "wohnhaus_eg_wz"
-    high_marker: "IPM1:NE50"
-    low_marker: "IPM1:NE51"
+    state_marker: "IPM1:NE50"                  # High-Byte, Low-Byte = NE51
 
   - id: "eg_wz_bwm"
     name: "Bewegungsmelder Wohnzimmer"
