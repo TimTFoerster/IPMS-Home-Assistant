@@ -1,0 +1,6 @@
+-r requirements.txt
+# Oldest supported Home Assistant (see hacs.json): 2025.8.0.
+# OptionsFlowWithReload was introduced in 2025.8.
+pytest-homeassistant-custom-component==0.13.269
+# aiodns of HA 2025.8 breaks with pycares 5.x
+pycares<5

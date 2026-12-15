@@ -1,9 +1,10 @@
 {
   "domain": "isyglt_ipms",
   "name": "ISYGLT IPMS",
-  "version": "0.1.0",
+  "codeowners": ["@TimTFoerster"],
+  "config_flow": true,
   "documentation": "https://github.com/TimTFoerster/IPMS-Home-Assistant",
   "iot_class": "local_polling",
-  "config_flow": true,
-  "requirements": ["pyyaml"]
+  "issue_tracker": "https://github.com/TimTFoerster/IPMS-Home-Assistant/issues",
+  "version": "0.1.0"
 }
