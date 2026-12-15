@@ -8,8 +8,9 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CONF_IPMS_URL, DOMAIN
+from .const import DOMAIN
 from .coordinator import IsygltDataUpdateCoordinator
+from .ids import MASTER_DEVICE_SUFFIX, coordinator_entry_id, stable_id
 
 
 def _matches_device_group(
@@ -46,10 +47,8 @@ class IsygltEntity(CoordinatorEntity[IsygltDataUpdateCoordinator]):
         super().__init__(coordinator)
         self.entity_config = entity_config
         self._area_ids = area_ids
-        self._attr_unique_id = (
-            f"{coordinator.master.get(CONF_IPMS_URL, '')}|"
-            f"{coordinator.master.get('alias', '')}|{entity_config['id']}"
-        )
+        entry_id = coordinator_entry_id(coordinator)
+        self._attr_unique_id = stable_id(entry_id, entity_config["id"])
         self._attr_name = entity_config.get("name")
         location_id = entity_config.get("location_id")
         location = next(
@@ -62,10 +61,9 @@ class IsygltEntity(CoordinatorEntity[IsygltDataUpdateCoordinator]):
         )
         location_name = (location or {}).get("room")
         master_alias = coordinator.master.get("alias", "")
-        ipms_url = coordinator.master.get(CONF_IPMS_URL, "")
         master_device_identifier = (
             DOMAIN,
-            f"{ipms_url}|{master_alias}|master",
+            stable_id(entry_id, MASTER_DEVICE_SUFFIX),
         )
         group_name = entity_config.get("device_group")
         if group_name is None:
@@ -79,18 +77,16 @@ class IsygltEntity(CoordinatorEntity[IsygltDataUpdateCoordinator]):
             )
 
         if group_name is not None:
-            config_entry = getattr(coordinator, "config_entry", None)
-            if config_entry is not None:
-                dr.async_get(coordinator.hass).async_get_or_create(
-                    config_entry_id=config_entry.entry_id,
-                    identifiers={master_device_identifier},
-                    name=f"ISYGLT {master_alias}",
-                    manufacturer="ISYGLT",
-                    model="IPMS",
-                )
+            dr.async_get(coordinator.hass).async_get_or_create(
+                config_entry_id=entry_id,
+                identifiers={master_device_identifier},
+                name=f"ISYGLT {master_alias}",
+                manufacturer="ISYGLT",
+                model="IPMS",
+            )
             self._device_identifier = (
                 DOMAIN,
-                f"{ipms_url}|{master_alias}|{location_id or 'master'}|{group_name}",
+                stable_id(entry_id, location_id or MASTER_DEVICE_SUFFIX, group_name),
             )
             device_info = dr.DeviceInfo(
                 identifiers={self._device_identifier},
@@ -102,7 +98,7 @@ class IsygltEntity(CoordinatorEntity[IsygltDataUpdateCoordinator]):
         else:
             self._device_identifier = (
                 DOMAIN,
-                f"{ipms_url}|{master_alias}|{location_id or 'master'}",
+                stable_id(entry_id, location_id or MASTER_DEVICE_SUFFIX),
             )
             device_info = dr.DeviceInfo(
                 identifiers={self._device_identifier},

@@ -32,6 +32,8 @@ Alpha-Version! Es können noch Fehler auftreten und es wurden noch nicht alle Fu
 
 Die Verbindungsfelder und der Manifest-Pfad lassen sich später über **Einstellungen → Geräte & Dienste → ISYGLT IPMS → Konfigurieren** ändern. Home Assistant prüft dabei Verbindung und Manifest und lädt die Integration nach dem Speichern neu.
 
+Entitäten und Geräte behalten dabei ihre IDs, Namen, Bereiche und Verläufe: Ihre internen IDs hängen nur am Integrations-Eintrag, nicht an IP-Adresse, Hostname oder Port des IPMS-Servers. Installationen aus älteren Versionen (deren IDs noch die Server-Adresse enthielten) werden beim ersten Start automatisch umgestellt.
+
 Jeder Config Entry verwaltet genau einen IP-Master. Die IP-Adresse gehört zum IPMS-Server (dem PC mit IPMS), nicht zum IP-Master. Mehrere Master auf demselben IPMS-Server verwenden daher dieselben Verbindungsdaten; allein der Alias und das dazu passende Manifest unterscheiden sie. Lege beispielsweise zwei Manifeste mit den passenden `master.alias`-Werten und Markern an (`IPM1:...` bzw. `IPM2:...`) und füge sie als getrennte Integrations-Einträge hinzu:
 
 * Protokoll `http://`, Host `192.168.178.71`, Port `8080`, Alias `IPM1`, Manifest `isyglt/ipm1_eg.yaml`
@@ -258,9 +260,25 @@ device_groups:
 ## Beispielmanifest & Tests
 
 Ein vollständiges Beispielmanifest mit allen unterstützten Plattformen liegt unter
-[examples/anlage.example.yaml](examples/anlage.example.yaml). Die Integrationstests
-können mit `pip install -r requirements-test.txt` und anschließend
-`python -m pytest -q` ausgeführt werden.
+[examples/anlage.example.yaml](examples/anlage.example.yaml).
+
+Tests ausführen (Python 3.13):
+
+```bash
+pip install -r requirements-test.txt
+python -m pytest -q
+```
+
+Die Tests nutzen `pytest-homeassistant-custom-component` und starten eine echte
+Home-Assistant-Instanz gegen einen zustandsbehafteten Mock-IPMS-Server
+([tests/ipms_mock.py](tests/ipms_mock.py)), der `jsonpooldata` und
+`ajaxcmdproxy` im Originalformat nachbildet. Abgedeckt sind Config- und
+Options-Flow, Setup aller Plattformen, Polling, Befehle, Server- und
+Master-Ausfall sowie Enable-/Fault-Merker. Mit `requirements-test-min.txt`
+laufen dieselben Tests gegen die Mindestversion Home Assistant 2025.8.
+
+GitHub Actions führt bei jedem Push und Pull Request die Tests (aktuelle und
+Mindestversion), `hassfest` und die HACS-Validierung aus.
 <!-- ha-marketplace:exclude-end -->
 
 ## Hinweise KI-Nutzung

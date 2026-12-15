@@ -218,7 +218,8 @@ def _form_schema(settings: dict[str, Any]) -> vol.Schema:
 class IsygltConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Set up an IPMS master."""
 
-    VERSION = 1
+    # Version 2: entity and device IDs no longer contain the IPMS URL.
+    VERSION = 2
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
