@@ -74,13 +74,21 @@ class IsygltCover(IsygltEntity, CoverEntity):
         )
 
     async def async_stop_cover(self, **kwargs: Any) -> None:
-        """Pulse the active direction again; never guess an unknown direction.
+        """Stop the cover with its stop key or the running direction's key.
 
-        ISYGLT covers stop when the key of the running direction is pressed
+        With a ``stop_marker`` (the STOP key of a PD ``ROLLO_AZS``) the stop
+        key is pulsed. Otherwise the key of the running direction is pulsed
         again. Pulsing the wrong key would reverse or start the cover, so the
         stop is refused when neither the moving markers nor the last command
         identify the running direction.
         """
+        stop_marker = self.entity_config.get("stop_marker")
+        if stop_marker:
+            await self.coordinator.async_pulse(
+                stop_marker,
+                self.coordinator.master.get("pulse_ms", DEFAULT_PULSE_MS),
+            )
+            return
         if self._moving_markers_report_idle():
             # The cover stands; a pulse in the last direction would start it.
             return
@@ -122,4 +130,6 @@ class IsygltCover(IsygltEntity, CoverEntity):
             self._last_direction = direction
             await self.coordinator.async_pulse(marker, pulse_ms)
             await asyncio.sleep(self.entity_config["tilt_step_ms"] / 1000)
-            await self.coordinator.async_pulse(marker, pulse_ms)
+            await self.coordinator.async_pulse(
+                self.entity_config.get("stop_marker") or marker, pulse_ms
+            )

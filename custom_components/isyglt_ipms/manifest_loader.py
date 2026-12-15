@@ -54,10 +54,45 @@ _PLATFORM_BIT_FIELDS = {
     "switch": ("state_marker", "command_marker"),
     "binary_sensor": ("state_marker",),
     "button": ("command_marker",),
-    "cover": ("up_marker", "down_marker", "moving_up_marker", "moving_down_marker"),
+    "cover": (
+        "up_marker",
+        "down_marker",
+        "stop_marker",
+        "moving_up_marker",
+        "moving_down_marker",
+    ),
     "climate": ("comfort_marker", "valve_marker", "day_marker"),
 }
 _BIT_MARKER_PATTERN = re.compile(r"^[^:]+:[A-Z]+\d+\.[1-8]$", re.IGNORECASE)
+
+# The IPMS (SymbolMapper in ipms_fat.jar) only addresses the master's marker
+# areas M, SM, NE and NA, each numbered 0..255; virtual masters (IPV) also
+# have V0..V999. Inputs and outputs (E, A, AE, AA, F, FA) and error bits (ER)
+# are not reachable over HTTP: the PD program has to mirror them onto
+# markers (e.g. KOPIE M218.3 = A23.4).
+_MARKER_PATTERN = re.compile(
+    r"^(?P<alias>[^:]+):(?P<type>[A-Z]+)(?P<number>\d+)(?:\.(?P<bit>\d+))?$"
+)
+_MASTER_MARKER_TYPES = ("M", "SM", "NE", "NA")
+_MAX_MARKER_NUMBER = 255
+_MAX_VIRTUAL_MARKER_NUMBER = 999
+_WORD_MODES = ("word", "signed_word")
+
+# Markers Home Assistant only reads. M0 is the master's system marker
+# (reset flags and clock bits), written by the master's operating system
+# every cycle; the PD help says programs may only read it.
+_READ_ONLY_FIELDS = {
+    "enable_marker",
+    "fault_marker",
+    "moving_up_marker",
+    "moving_down_marker",
+    "valve_marker",
+    "current_temp_marker",
+}
+_READ_ONLY_PLATFORM_FIELDS = {
+    "sensor": ("state_marker",),
+    "binary_sensor": ("state_marker",),
+}
 
 
 def _bit_fields(entity: dict[str, Any]) -> tuple[str, ...]:
@@ -67,6 +102,69 @@ def _bit_fields(entity: dict[str, Any]) -> tuple[str, ...]:
     if platform == "light" and entity.get("mode") == "bit":
         fields = ("state_marker", "command_marker")
     return (*_COMMON_BIT_FIELDS, *fields)
+
+
+def _word_fields(entity: dict[str, Any]) -> tuple[str, ...]:
+    """Return the fields that address the high byte of a two-byte word."""
+    if entity.get("mode") not in _WORD_MODES:
+        return ()
+    return {"number": ("marker",), "sensor": ("state_marker",)}.get(
+        entity.get("platform"), ()
+    )
+
+
+def _written_field(entity: dict[str, Any], field: str) -> bool:
+    """Return whether Home Assistant may write the marker of a field."""
+    if field in _READ_ONLY_FIELDS:
+        return False
+    return field not in _READ_ONLY_PLATFORM_FIELDS.get(entity.get("platform"), ())
+
+
+def _validate_marker(
+    entity: dict[str, Any], field: str, marker: str, *, bit: bool
+) -> None:
+    """Check that a marker is one the IPMS can read and write.
+
+    ``bit`` says whether the field addresses one bit (``IPM1:NE16.3``) or a
+    whole byte (``IPM1:M50``).
+    """
+    entity_id = entity["id"]
+    match = _MARKER_PATTERN.match(marker)
+    if match is None:
+        raise ConfigEntryError(
+            f"Entity {entity_id!r} field {field!r} has malformed marker "
+            f"{marker!r}; expected e.g. IPM1:M50 or IPM1:NE16.3"
+        )
+    marker_type = match["type"]
+    number = int(match["number"])
+    virtual = match["alias"].startswith("IPV")
+    allowed_types = (*_MASTER_MARKER_TYPES, "V") if virtual else _MASTER_MARKER_TYPES
+    if marker_type not in allowed_types:
+        raise ConfigEntryError(
+            f"Entity {entity_id!r} field {field!r} uses {marker_type}-marker "
+            f"{marker!r}; the IPMS can only address "
+            f"{', '.join(allowed_types)} markers. Mirror inputs/outputs onto a "
+            "marker in the PD program (e.g. KOPIE M218.3 = A23.4)"
+        )
+    maximum = _MAX_VIRTUAL_MARKER_NUMBER if marker_type == "V" else _MAX_MARKER_NUMBER
+    if field in _word_fields(entity):
+        # A word also uses the following marker as its low byte.
+        maximum -= 1
+    if number > maximum:
+        raise ConfigEntryError(
+            f"Entity {entity_id!r} field {field!r} marker {marker!r} is out of "
+            f"range; {marker_type} markers go up to {marker_type}{maximum}"
+        )
+    if not bit and match["bit"] is not None:
+        raise ConfigEntryError(
+            f"Entity {entity_id!r} field {field!r} must address a whole byte "
+            f"such as IPM1:M50, got bit marker {marker!r}"
+        )
+    if marker_type == "M" and number == 0 and _written_field(entity, field):
+        raise ConfigEntryError(
+            f"Entity {entity_id!r} field {field!r} must not write the system "
+            f"marker M0 ({marker!r}); the master overwrites it every cycle"
+        )
 
 
 async def async_load_manifest(
@@ -324,13 +422,20 @@ def _validate_manifest(manifest: Any) -> None:
                     f"Entity {entity['id']!r} field {field!r} must be a non-empty "
                     "string marker"
                 )
-        for field in _bit_fields(entity):
+        bit_fields = _bit_fields(entity)
+        for field in bit_fields:
             marker = entity.get(field)
             if isinstance(marker, str) and not _BIT_MARKER_PATTERN.match(marker):
                 raise ConfigEntryError(
                     f"Entity {entity['id']!r} field {field!r} must address a "
                     f"single bit such as IPM1:NE16.3, got {marker!r}"
                 )
+        for field, marker in entity.items():
+            if field.endswith("_marker") or field == "marker":
+                if isinstance(marker, str):
+                    _validate_marker(
+                        entity, field, marker, bit=field in bit_fields
+                    )
         for field in (
             "scale",
             "offset",
