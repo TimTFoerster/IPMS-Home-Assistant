@@ -150,7 +150,7 @@ Diese User Stories definieren die schrittweise Umsetzung der Home Assistant Cust
 
 **Akzeptanzkriterien:**
 
-* **`climate.py`:** Liest `current_temp_marker` und `target_temp_marker` (konfigurierbarer `temperature_scale`, Standard `1.0` °C pro Byte-Schritt ohne Offset), schreibt Solltemperatur per `WRITE_BYTE` auf `target_temp_marker`, bildet `comfort_marker` als Komfort-/Normal-Preset und `valve_marker` als HVAC-Aktion ab.
+* **`climate.py`:** Liest `current_temp_marker` und `target_temp_marker` als `signed_byte` (Standard, Zweierkomplement für negative Werte) oder `byte`, mit `temperature_scale` (Standard `1.0`) und `temperature_offset` (Standard `0`). Schreibt die Solltemperatur per `WRITE_BYTE` auf `target_temp_marker` oder, falls gesetzt, auf `target_temp_write_marker` bzw. bei Komfort auf `comfort_target_temp_write_marker`. `min_temp`/`max_temp` werden gegen den Bytebereich validiert. `hvac_mode` ist `heat` oder `cool`; `comfort_marker` bildet das Komfort-/Normal-Preset und `valve_marker` die HVAC-Aktion ab. Optional schaltet `day_marker` Tag/Nacht als Presets `home`/`sleep` (Komfort hat Vorrang).
 
 * **`sensor.py`:** Unterstützt `mode: "byte"` (`0..255`), `mode: "signed_byte"` (`-128..127`, Zweierkomplement für Außentemperatur), `mode: "word"` (`0..65535`, z. B. Luxwerte) und `mode: "signed_word"` (`-32768..32767`, 16-Bit-Zweierkomplement), jeweils als einzelner 16-Bit-Merker oder kombiniert aus `high_marker` + `low_marker`, inklusive `device_class`, `unit_of_measurement` und optionalem `scale` / `offset`.
 

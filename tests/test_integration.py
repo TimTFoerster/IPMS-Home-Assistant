@@ -101,8 +101,8 @@ async def test_setup_creates_entities_for_every_platform(
         "sensor",
         BINARY_SENSOR_DOMAIN,
     }
-    # 14 manifest entities + master connectivity diagnostic
-    assert len(entries) == 15
+    # 15 manifest entities + master connectivity diagnostic
+    assert len(entries) == 16
 
 
 async def test_setup_reads_initial_state_from_pool(

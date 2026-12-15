@@ -1484,6 +1484,255 @@ def test_climate_preset_mode_is_unknown_when_marker_value_is_missing() -> None:
     assert climate.preset_mode is None
 
 
+def _climate_config(**overrides: Any) -> dict[str, Any]:
+    config: dict[str, Any] = {
+        "id": "kuehlraum",
+        "name": "Kühlraum",
+        "platform": "climate",
+        "current_temp_marker": "IPM1:M220",
+        "target_temp_marker": "IPM1:M221",
+    }
+    config.update(overrides)
+    return config
+
+
+async def test_climate_writes_negative_setpoint_as_twos_complement() -> None:
+    coordinator = FakeCoordinator({"IPM1:M220": "240", "IPM1:M221": "236"})
+    climate = _entity(
+        IsygltClimate,
+        coordinator,
+        _climate_config(min_temp=-30, max_temp=10, hvac_mode="cool"),
+    )
+    assert climate.current_temperature == -16
+    assert climate.target_temperature == -20
+    await climate.async_set_temperature(temperature=-18)
+    assert coordinator.commands[-1] == ("byte", "IPM1:M221", 238)
+    assert climate.target_temperature == -18
+
+
+
+async def test_climate_negative_setpoint_with_half_degree_scale() -> None:
+    coordinator = FakeCoordinator({"IPM1:M220": "0", "IPM1:M221": "0"})
+    climate = _entity(
+        IsygltClimate,
+        coordinator,
+        _climate_config(min_temp=-10, max_temp=30, temperature_scale=0.5),
+    )
+    assert climate.target_temperature_step == 0.5
+    await climate.async_set_temperature(temperature=-2.5)
+    assert coordinator.commands[-1] == ("byte", "IPM1:M221", 251)
+    assert climate.target_temperature == -2.5
+
+
+
+async def test_climate_unsigned_byte_mode_with_offset() -> None:
+    coordinator = FakeCoordinator({"IPM1:M220": "200", "IPM1:M221": "90"})
+    climate = _entity(
+        IsygltClimate,
+        coordinator,
+        _climate_config(
+            mode="byte",
+            temperature_scale=0.5,
+            temperature_offset=-40,
+            min_temp=-30,
+            max_temp=60,
+        ),
+    )
+    assert climate.current_temperature == 60
+    assert climate.target_temperature == 5
+    await climate.async_set_temperature(temperature=-20)
+    assert coordinator.commands[-1] == ("byte", "IPM1:M221", 40)
+
+
+
+async def test_climate_rejects_setpoint_outside_range() -> None:
+    from homeassistant.components.climate.const import HVACMode
+    from homeassistant.exceptions import ServiceValidationError
+
+    coordinator = FakeCoordinator({"IPM1:M220": "20", "IPM1:M221": "21"})
+    climate = _entity(IsygltClimate, coordinator, _climate_config())
+    with pytest.raises(ServiceValidationError):
+        await climate.async_set_temperature(temperature=-5)
+    with pytest.raises(ServiceValidationError):
+        await climate.async_set_hvac_mode(HVACMode.COOL)
+    assert coordinator.commands == []
+
+
+
+async def test_climate_writes_preset_setpoint_markers_and_shows_effective_value() -> None:
+    coordinator = FakeCoordinator(
+        {"IPM1:M90": "21", "IPM1:M92": "20", "IPM1:NE1.1": "0"}
+    )
+    climate = _entity(
+        IsygltClimate,
+        coordinator,
+        {
+            "id": "kueche",
+            "name": "Heizung Küche",
+            "current_temp_marker": "IPM1:M90",
+            "target_temp_marker": "IPM1:M92",
+            "target_temp_write_marker": "IPM1:SM101",
+            "comfort_target_temp_write_marker": "IPM1:SM103",
+            "comfort_marker": "IPM1:NE1.1",
+        },
+    )
+    await climate.async_set_temperature(temperature=19)
+    assert coordinator.commands[-1] == ("byte", "IPM1:SM101", 19)
+    assert coordinator.optimistic_writes[-1] == ("IPM1:M92", 19)
+    await climate.async_set_preset_mode("comfort")
+    await climate.async_set_temperature(temperature=23)
+    assert coordinator.commands[-1] == ("byte", "IPM1:SM103", 23)
+    assert climate.target_temperature == 23
+
+
+
+async def test_climate_day_marker_switches_day_night_and_comfort_presets() -> None:
+    coordinator = FakeCoordinator(
+        {"IPM1:M90": "21", "IPM1:M92": "21", "IPM1:NE1.1": "0", "IPM1:NE7.1": "1"}
+    )
+    climate = _entity(
+        IsygltClimate,
+        coordinator,
+        {
+            "id": "kueche",
+            "name": "Heizung Küche",
+            "current_temp_marker": "IPM1:M90",
+            "target_temp_marker": "IPM1:M92",
+            "comfort_marker": "IPM1:NE1.1",
+            "day_marker": "IPM1:NE7.1",
+        },
+    )
+    assert climate.preset_modes == ["home", "sleep", "comfort"]
+    assert climate.preset_mode == "home"
+
+    await climate.async_set_preset_mode("sleep")
+    assert coordinator.commands[-2:] == [
+        ("bit", "IPM1:NE1.1", False),
+        ("bit", "IPM1:NE7.1", False),
+    ]
+    assert climate.preset_mode == "sleep"
+
+    await climate.async_set_preset_mode("comfort")
+    assert coordinator.commands[-1] == ("bit", "IPM1:NE1.1", True)
+    assert climate.preset_mode == "comfort"
+
+    await climate.async_set_preset_mode("home")
+    assert coordinator.commands[-2:] == [
+        ("bit", "IPM1:NE1.1", False),
+        ("bit", "IPM1:NE7.1", True),
+    ]
+    assert climate.preset_mode == "home"
+
+    # Without write markers the setpoint goes straight to the controller.
+    await climate.async_set_temperature(temperature=19)
+    assert coordinator.commands[-1] == ("byte", "IPM1:M92", 19)
+
+
+
+async def test_climate_day_marker_without_comfort_marker() -> None:
+    coordinator = FakeCoordinator({"IPM1:NE7.1": "0"})
+    climate = _entity(
+        IsygltClimate,
+        coordinator,
+        _climate_config(day_marker="IPM1:NE7.1"),
+    )
+    assert climate.preset_modes == ["home", "sleep"]
+    assert climate.preset_mode == "sleep"
+    await climate.async_set_preset_mode("home")
+    assert coordinator.commands == [("bit", "IPM1:NE7.1", True)]
+    from homeassistant.exceptions import ServiceValidationError
+
+    with pytest.raises(ServiceValidationError):
+        await climate.async_set_preset_mode("comfort")
+
+
+
+def test_coordinator_polls_climate_day_marker_as_bit() -> None:
+    markers = IsygltDataUpdateCoordinator._collect_markers(
+        [_climate_config(day_marker="IPM1:NE7.1")]
+    )
+    assert ("IPM1:NE7.1", "BIT") in markers
+
+
+def test_climate_cool_mode_reports_cooling_action() -> None:
+    climate = _entity(
+        IsygltClimate,
+        FakeCoordinator({"IPM1:NA1.5": "1"}),
+        _climate_config(
+            hvac_mode="cool", valve_marker="IPM1:NA1.5", min_temp=-30
+        ),
+    )
+    assert climate.hvac_mode.value == "cool"
+    assert climate.hvac_modes == [climate.hvac_mode]
+    assert climate.hvac_action.value == "cooling"
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"mode": "word"}, "invalid mode"),
+        ({"hvac_mode": "auto"}, "invalid hvac_mode"),
+        ({"min_temp": 30, "max_temp": 20}, "min_temp < max_temp"),
+        ({"temperature_step": 0}, "positive temperature_step"),
+        ({"mode": "byte", "min_temp": -5}, "cannot be encoded"),
+        ({"min_temp": -200}, "cannot be encoded"),
+        ({"temperature_offset": "x"}, "must be numeric"),
+    ],
+)
+def test_manifest_rejects_invalid_climate_settings(
+    overrides: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ConfigEntryError, match=message):
+        _validate_manifest(
+            {
+                "schema_version": 1,
+                "master": {"alias": "IPM1"},
+                "entities": [_climate_config(**overrides)],
+            }
+        )
+
+
+def test_manifest_accepts_negative_climate_range() -> None:
+    _validate_manifest(
+        {
+            "schema_version": 1,
+            "master": {"alias": "IPM1"},
+            "entities": [
+                _climate_config(
+                    min_temp=-30,
+                    max_temp=10,
+                    hvac_mode="cool",
+                    target_temp_write_marker="IPM1:SM101",
+                )
+            ],
+        }
+    )
+
+
+async def test_coordinator_holds_negative_climate_setpoint_optimistically() -> None:
+    class Api:
+        def __init__(self) -> None:
+            self.commands: list[tuple[str, str, int]] = []
+
+        async def async_send_command(self, cmd: str, marker: str, value: int) -> None:
+            self.commands.append((cmd, marker, value))
+
+    api = Api()
+    coordinator = _optimistic_coordinator(api)
+    coordinator.data = {"IPM1:M220": "20", "IPM1:M221": "5"}
+    coordinator.manifest = {"locations": []}
+    coordinator.config_entry = SimpleNamespace(entry_id="entry")
+    climate = IsygltClimate(
+        coordinator, _climate_config(min_temp=-20), {}
+    )
+    await climate.async_set_temperature(temperature=-5)
+    assert api.commands == [("WRITE_BYTE", "IPM1:M221", 251)]
+    assert climate.target_temperature == -5
+    for handle in coordinator._optimistic_expiry_handles.values():
+        handle.cancel()
+
+
+
 async def test_coordinator_serializes_pulses_for_same_marker() -> None:
     class Api:
         def __init__(self) -> None:
