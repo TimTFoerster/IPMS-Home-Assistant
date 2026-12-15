@@ -49,7 +49,9 @@ Jeder Eintrag unter `locations` benötigt `id` und `room`; `room` ist direkt der
   * **Dimmer (`dimmer`, `dimmer_tw`, `rgb`, `rgbw`):** Helligkeit (`0–255`) und Farben werden direkt als Byte-Wert geschrieben; beim Ausschalten (`0`) merkt sich Home Assistant die vorherige Helligkeit für das nächste Einschalten.
   * **Gemeinsames Dimmen („Gesamt Heller/Dunkler“):** Fasse mehrere Dimmer über **Einstellungen → Geräte & Dienste → Helfer → Gruppe → Lichtgruppe** zusammen, um sie gemeinsam über einen Slider zu regeln.
 * **Rollladen, Markisen & Leinwände (`cover`):**
-  * **Auf / Ab / Stopp:** Sendet einen kurzen Tastimpuls (`pulse_ms`), die Selbsthaltung übernimmt das ISYGLT-Programm (`ROLLO`). Ein erneutes Drücken in dieselbe Richtung stoppt den Antrieb.
+  * **Auf / Ab / Stopp:** Sendet einen Tastimpuls, die Selbsthaltung übernimmt das ISYGLT-Programm (`ROLLO`). Stopp sendet einen kurzen Impuls (`pulse_ms`) auf die Taste der laufenden Richtung.
+  * **Impulszeit (`impulse_time_ms`, optional):** Entspricht dem `ROLLO`-Parameter „Zeit der Impulsfunktion“. Laut PD-Hilfe läuft der Motor nur, solange die Taste gedrückt ist, bis diese Zeit abgelaufen ist; erst danach geht er in Selbsthaltung. Bei Jalousien wird so mit kurzem Druck die Lamelle verstellt. Ist `impulse_time_ms` gesetzt (z. B. `700` für `7z`), hält Home Assistant die Taste zum Fahren `impulse_time_ms + pulse_ms` lang gedrückt. Stopp drückt dann kurz die Gegenrichtung (laut Hilfe schaltet das die Selbsthaltung ab und tippt nur kurz), und ein Lamellenschritt ist ein einzelner Tastendruck von `tilt_step_ms` (muss kürzer als `impulse_time_ms` sein). Ohne `impulse_time_ms` wird eine Impulszeit von `0s` angenommen: Jeder Impuls fährt in Selbsthaltung, und ein Lamellenschritt besteht aus Start-Impuls, Wartezeit `tilt_step_ms` und Stopp-Impuls.
+  * **STOP-Taste (`stop_marker`, optional):** Für `ROLLO_AZS` (Tasten AUF, ZU, STOP) den STOP-Tastmerker als `stop_marker` angeben. Stopp und das Ende eines Lamellenschritts senden dann einen Impuls auf diese Taste, unabhängig von der Fahrtrichtung.
   * **Lamellenverstellung (Jalousien):** Ist `tilt_step_ms` konfiguriert, stehen in Home Assistant zusätzliche Tilt-Buttons bereit, die einen Start- und nach `tilt_step_ms` einen Stopp-Impuls senden.
 * **Zentral-Aus & Taster-Impulse (`button`):** Löst beim Klick einen kurzen Tastimpuls (`pulse_ms`) auf den konfigurierten Merker aus.
 * **Szenen:** Verwende die nativen **Home Assistant Szenen** (*Einstellungen → Automationen & Szenen → Szenen*). Um Szenen über physische ISYGLT-Wandtaster auszulösen, binde den Taster-Merker als `binary_sensor` ein und starte die Szene per Automation.
@@ -63,6 +65,16 @@ Jeder Eintrag unter `locations` benötigt `id` und `room`; `room` ist direkt der
 * **Sperre, Störung & Verbindung (`enable_marker`, `fault_marker`, `NetworkError`):**
   * Ist ein `enable_marker` auf `0` (gesperrt) oder ein `fault_marker` auf `1` (Störung), wird die betroffene Entität in Home Assistant automatisch als `nicht verfügbar` markiert und der Grund in den Entitäts-Attributen angezeigt.
   * Der globale Diagnose-Sensor `binary_sensor.<master>_verbindung` meldet Verbindungs- oder Zyklusprobleme des IP-Masters.
+
+## Merker und PD-Programm (laut ProgrammDesigner-Hilfe)
+
+* **Nur Merker sind erreichbar:** Der IPMS-Server liest und schreibt ausschließlich Merker `M`, `SM`, `NE` und `NA` (jeweils `0..255`, Bits `.1` bis `.8`; virtuelle Master zusätzlich `V0..V999`). Ein- und Ausgänge (`E`, `A`, `AE`, `AA`), Fernbedienungskanäle (`F`, `FA`) und Modul-Errorbits (`ER`) sind über HTTP nicht erreichbar. Das PD-Programm muss sie auf Merker spiegeln, z. B. `KOPIE M218.3 = A23.4` für eine Rückmeldung oder `OR A23.4 = M217.3` als Schaltmerker. Das Manifest lehnt solche Marker beim Laden ab.
+* **Words:** Angegeben wird der High-Byte-Merker, das Low-Byte ist der folgende Merker (wie bei `KOPIEW M4 = M1`). `M255`/`NE255` usw. können daher kein Word sein.
+* **`M0` ist der Systemmerker:** Er wird vom Betriebssystem des Masters jeden Zyklus beschrieben (Reset-Bits, Blinktakte `M0.3`–`M0.7`) und darf nur gelesen werden.
+* **Sondermerker `SM`:** Bleiben bei Spannungsausfall erhalten, werden aber nur ca. alle 2 Stunden ins EEPROM gesichert. Ein aus Home Assistant geänderter Sollwert kann nach einem Stromausfall also auf einen bis zu 2 Stunden alten Stand zurückfallen. Normale Merker `M` stehen nach einer Neuinitialisierung auf `0`.
+* **Netzmerker bei GLT-Vernetzung:** Ist der Master per `MASTER`/`SERVER` vernetzt, werden `NE`-Blöcke (`NE0..NE63`, Alarm `NE64..NE79`, DCF77 `NE80..NE95`) vom Netz überschrieben. Dann für Befehle aus Home Assistant Merker außerhalb der übertragenen Blöcke verwenden.
+* **Eintastendimmer `DIMMER_1T`:** Der Befehl hat ein eigenes Schaltbit; laut Hilfe setzt er den Dimmwert auf `0`, solange das Schaltbit aus ist (`DIMMER_1TA` behält den Wert). Ein `dimmer`, der nur den Dimmwert-Merker schreibt, schaltet einen solchen Kreis deshalb nicht zuverlässig ein. Vor dem Einsatz auf der Anlage testen; sonst den Kreis im PD über einen eigenen Merker ansteuern.
+* **Raumregler (`RAUMREG`):** Für den Sollwert-Merker zum Regler gilt laut Hilfe `0` = „Wert wird ignoriert“ und `255` = Zwangsspülung (Ventil 100 %). `min_temp` deshalb nicht auf `0` setzen.
 
 ## Vollständiges Manifest-Beispiel (`anlage.yaml`)
 
@@ -153,7 +165,9 @@ entities:
     location_id: "wohnhaus_eg_wz"
     up_marker: "IPM1:NE74.1"
     down_marker: "IPM1:NE74.2"
-    tilt_step_ms: 300                  # optional: aktiviert Lamellen-Tippbetrieb (Start-Impuls -> 300ms -> Stopp-Impuls)
+    impulse_time_ms: 700               # optional: ROLLO "Zeit der Impulsfunktion" (hier 7z)
+    tilt_step_ms: 300                  # optional: Lamellenschritt; mit impulse_time_ms ein Tastendruck von 300 ms
+    # stop_marker: "IPM1:NE74.3"       # optional: STOP-Taste eines ROLLO_AZS
 
   # 7. Impuls-Button (Zentral-Aus, Tor-Taster)
   - id: "eg_zentral_aus"

@@ -2149,3 +2149,207 @@ async def test_cover_stop_does_not_restart_a_standing_cover() -> None:
     await cover.async_close_cover()
     await cover.async_stop_cover()
     assert coordinator.commands == [("pulse", "IPM1:NE1.2", DEFAULT_PULSE_MS)]
+
+
+def _manifest_with(entity: dict[str, Any], alias: str = "IPM1") -> dict[str, Any]:
+    return {"schema_version": 1, "master": {"alias": alias}, "entities": [entity]}
+
+
+@pytest.mark.parametrize(
+    ("entity", "message"),
+    [
+        # Inputs/outputs are not addressable over the IPMS.
+        (
+            {"id": "s", "platform": "switch", "state_marker": "IPM1:A23.4"},
+            "can only address M, SM, NE, NA",
+        ),
+        (
+            {"id": "b", "platform": "binary_sensor", "state_marker": "IPM1:E94.4"},
+            "can only address",
+        ),
+        (
+            {"id": "n", "platform": "number", "marker": "IPM1:AA3"},
+            "can only address",
+        ),
+        (
+            {"id": "s", "platform": "switch", "state_marker": "IPM1:V5.1"},
+            "can only address M, SM, NE, NA",
+        ),
+        # Marker numbers end at 255; a word also needs the following byte.
+        (
+            {"id": "n", "platform": "number", "marker": "IPM1:M256"},
+            "out of range",
+        ),
+        (
+            {"id": "n", "platform": "number", "mode": "word", "marker": "IPM1:M255"},
+            "out of range",
+        ),
+        (
+            {"id": "n", "platform": "sensor", "mode": "signed_word", "state_marker": "IPM1:NE255"},
+            "out of range",
+        ),
+        # Byte fields must not carry a bit suffix.
+        (
+            {"id": "l", "platform": "light", "mode": "dimmer", "brightness_marker": "IPM1:M50.1"},
+            "whole byte",
+        ),
+        (
+            {"id": "n", "platform": "number", "marker": "IPM1:M50.1"},
+            "whole byte",
+        ),
+        # M0 is the master's system marker.
+        (
+            {"id": "s", "platform": "switch", "state_marker": "IPM1:M0.4"},
+            "system marker M0",
+        ),
+        (
+            {"id": "l", "platform": "light", "mode": "dimmer", "brightness_marker": "IPM1:M0"},
+            "system marker M0",
+        ),
+        (
+            {"id": "n", "platform": "number", "marker": "IPM1:NE"},
+            "malformed marker",
+        ),
+    ],
+)
+def test_manifest_rejects_markers_the_ipms_cannot_address(
+    entity: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ConfigEntryError, match=message):
+        _validate_manifest(_manifest_with(entity))
+
+
+@pytest.mark.parametrize(
+    ("entity", "alias"),
+    [
+        ({"id": "b", "platform": "binary_sensor", "state_marker": "IPM1:M0.4"}, "IPM1"),
+        ({"id": "s", "platform": "sensor", "state_marker": "IPM1:M0"}, "IPM1"),
+        ({"id": "n", "platform": "number", "mode": "word", "marker": "IPM1:SM254"}, "IPM1"),
+        ({"id": "n", "platform": "number", "marker": "IPM1:NA255"}, "IPM1"),
+        ({"id": "s", "platform": "switch", "state_marker": "IPV1:V999.8"}, "IPV1"),
+        ({"id": "s", "platform": "switch", "state_marker": "IPV1:M5.1"}, "IPV1"),
+    ],
+)
+def test_manifest_accepts_addressable_markers(
+    entity: dict[str, Any], alias: str
+) -> None:
+    _validate_manifest(_manifest_with(entity, alias))
+
+
+def test_manifest_requires_bit_on_cover_stop_marker() -> None:
+    with pytest.raises(ConfigEntryError, match="single bit"):
+        _validate_manifest(
+            _manifest_with(
+                {
+                    "id": "c",
+                    "platform": "cover",
+                    "up_marker": "IPM1:NE1.1",
+                    "down_marker": "IPM1:NE1.2",
+                    "stop_marker": "IPM1:NE1",
+                }
+            )
+        )
+
+
+async def test_cover_stop_marker_pulses_stop_key_without_direction() -> None:
+    """ROLLO_AZS has its own STOP key: no direction needs to be known."""
+    coordinator = FakeCoordinator()
+    cover = _entity(
+        IsygltCover,
+        coordinator,
+        {
+            "id": "cover",
+            "name": "Shade",
+            "up_marker": "IPM1:NE1.1",
+            "down_marker": "IPM1:NE1.2",
+            "stop_marker": "IPM1:NE1.3",
+        },
+    )
+    await cover.async_stop_cover()
+    assert coordinator.commands == [("pulse", "IPM1:NE1.3", DEFAULT_PULSE_MS)]
+
+
+async def test_cover_tilt_ends_with_stop_key_when_configured() -> None:
+    coordinator = FakeCoordinator()
+    cover = _entity(
+        IsygltCover,
+        coordinator,
+        {
+            "id": "blind",
+            "name": "Blind",
+            "up_marker": "IPM1:NE1.1",
+            "down_marker": "IPM1:NE1.2",
+            "stop_marker": "IPM1:NE1.3",
+            "tilt_step_ms": 1,
+        },
+    )
+    await cover._async_tilt("down")
+    assert coordinator.commands == [
+        ("pulse", "IPM1:NE1.2", DEFAULT_PULSE_MS),
+        ("pulse", "IPM1:NE1.3", DEFAULT_PULSE_MS),
+    ]
+
+
+def _rollo(coordinator: Any, **extra: Any) -> IsygltCover:
+    return _entity(
+        IsygltCover,
+        coordinator,
+        {
+            "id": "blind",
+            "name": "Blind",
+            "up_marker": "IPM1:NE1.1",
+            "down_marker": "IPM1:NE1.2",
+            **extra,
+        },
+    )
+
+
+async def test_cover_with_impulse_time_holds_key_until_rollo_latches() -> None:
+    coordinator = FakeCoordinator()
+    cover = _rollo(coordinator, impulse_time_ms=700)
+    await cover.async_open_cover()
+    await cover.async_close_cover()
+    assert coordinator.commands == [
+        ("pulse", "IPM1:NE1.1", 700 + DEFAULT_PULSE_MS),
+        ("pulse", "IPM1:NE1.2", 700 + DEFAULT_PULSE_MS),
+    ]
+
+
+async def test_cover_with_impulse_time_tilts_with_one_short_jog() -> None:
+    coordinator = FakeCoordinator()
+    cover = _rollo(coordinator, impulse_time_ms=700, tilt_step_ms=300)
+    await cover._async_tilt("down")
+    assert coordinator.commands == [("pulse", "IPM1:NE1.2", 300)]
+
+
+async def test_cover_with_impulse_time_stops_with_opposite_key() -> None:
+    coordinator = FakeCoordinator()
+    cover = _rollo(coordinator, impulse_time_ms=700)
+    await cover.async_close_cover()
+    await cover.async_stop_cover()
+    assert coordinator.commands[-1] == ("pulse", "IPM1:NE1.1", DEFAULT_PULSE_MS)
+
+
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        ({"impulse_time_ms": 0}, "positive number"),
+        ({"tilt_step_ms": "300"}, "positive number"),
+        ({"impulse_time_ms": 700, "tilt_step_ms": 700}, "shorter than"),
+    ],
+)
+def test_manifest_rejects_invalid_rollo_timings(
+    extra: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ConfigEntryError, match=message):
+        _validate_manifest(
+            _manifest_with(
+                {
+                    "id": "c",
+                    "platform": "cover",
+                    "up_marker": "IPM1:NE1.1",
+                    "down_marker": "IPM1:NE1.2",
+                    **extra,
+                }
+            )
+        )
