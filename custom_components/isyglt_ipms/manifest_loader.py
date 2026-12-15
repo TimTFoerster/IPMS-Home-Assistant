@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +43,29 @@ _LIGHT_MARKERS = {
     "rgb": ("red_marker", "green_marker", "blue_marker"),
     "rgbw": ("red_marker", "green_marker", "blue_marker", "white_marker"),
 }
+
+
+# Markers read or written as single bits. The IPMS needs the bit number in
+# the marker (IPM1:NE16.3); without it, reads return ERROR and bit commands
+# do nothing.
+_COMMON_BIT_FIELDS = ("enable_marker", "fault_marker")
+_PLATFORM_BIT_FIELDS = {
+    "switch": ("state_marker", "command_marker"),
+    "binary_sensor": ("state_marker",),
+    "button": ("command_marker",),
+    "cover": ("up_marker", "down_marker", "moving_up_marker", "moving_down_marker"),
+    "climate": ("comfort_marker", "valve_marker", "day_marker"),
+}
+_BIT_MARKER_PATTERN = re.compile(r"^[^:]+:[A-Z]+\d+\.[1-8]$", re.IGNORECASE)
+
+
+def _bit_fields(entity: dict[str, Any]) -> tuple[str, ...]:
+    """Return the fields of an entity that must address a single bit."""
+    platform = entity.get("platform")
+    fields = _PLATFORM_BIT_FIELDS.get(platform, ())
+    if platform == "light" and entity.get("mode") == "bit":
+        fields = ("state_marker", "command_marker")
+    return (*_COMMON_BIT_FIELDS, *fields)
 
 
 async def async_load_manifest(
@@ -302,6 +326,13 @@ def _validate_manifest(manifest: Any) -> None:
                 raise ConfigEntryError(
                     f"Entity {entity['id']!r} field {field!r} must be a non-empty "
                     "string marker"
+                )
+        for field in _bit_fields(entity):
+            marker = entity.get(field)
+            if isinstance(marker, str) and not _BIT_MARKER_PATTERN.match(marker):
+                raise ConfigEntryError(
+                    f"Entity {entity['id']!r} field {field!r} must address a "
+                    f"single bit such as IPM1:NE16.3, got {marker!r}"
                 )
         for field in (
             "scale",

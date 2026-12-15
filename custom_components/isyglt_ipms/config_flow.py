@@ -139,8 +139,16 @@ async def _validate_input(hass: HomeAssistant, data: dict[str, Any]) -> str:
     manifest = await async_load_manifest(hass, manifest_path)
     validate_manifest_master(manifest, data[CONF_MASTER_ALIAS])
     api = IsygltApiClient(hass, ipms_url)
-    await api.async_read_pool([(f"{data[CONF_MASTER_ALIAS]}:M0", "BYTE")])
+    result = await api.async_read_pool([(f"{data[CONF_MASTER_ALIAS]}:M0", "BYTE")])
+    if result["poolStatus"] != "OK":
+        # IPMS answers NO_LABELSET_DATA when it holds no data for the alias:
+        # the master is unknown to this server or currently not connected.
+        raise _MasterNotFound(data[CONF_MASTER_ALIAS])
     return ipms_url
+
+
+class _MasterNotFound(Exception):
+    """IPMS is reachable but has no pool data for the configured master."""
 
 
 def _connection_error_key(err: IsygltApiError) -> str:
@@ -229,6 +237,9 @@ class IsygltConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             try:
                 ipms_url = await _validate_input(self.hass, user_input)
+            except _MasterNotFound as err:
+                errors["base"] = "master_not_found"
+                _LOGGER.error("IPMS has no data for master %s", err)
             except IsygltApiError as err:
                 errors["base"] = _connection_error_key(err)
                 _LOGGER.error("Unable to validate IPMS connection: %s", err)
@@ -304,6 +315,9 @@ class IsygltOptionsFlow(config_entries.OptionsFlowWithReload):
         if user_input is not None:
             try:
                 ipms_url = await _validate_input(self.hass, user_input)
+            except _MasterNotFound as err:
+                errors["base"] = "master_not_found"
+                _LOGGER.error("IPMS has no data for master %s", err)
             except IsygltApiError as err:
                 errors["base"] = _connection_error_key(err)
                 _LOGGER.error("Unable to validate updated IPMS connection: %s", err)

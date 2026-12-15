@@ -86,10 +86,11 @@ class IsygltCover(IsygltEntity, CoverEntity):
         stop is refused when neither the moving markers nor the last command
         identify the running direction.
         """
+        if self._moving_markers_report_idle():
+            # The cover stands; a pulse in the last direction would start it.
+            return
         direction = self._moving_direction() or self._last_direction
         if direction is None:
-            if self._moving_markers_report_idle():
-                return
             raise HomeAssistantError(
                 f"Cannot stop {self.entity_id or self.entity_config.get('id')}: "
                 "the direction of travel is unknown"

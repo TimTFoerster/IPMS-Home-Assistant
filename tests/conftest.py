@@ -45,6 +45,8 @@ INITIAL_STATE: dict[str, int] = {
     "IPM1:M49": 0,  # .2 whirlpool switch off
     "IPM1:NA73": 0,  # cover moving bits
     "IPM1:M101": 15,  # BWM follow-up time (number)
+    "IPM1:M120": 1,  # shutter run time word, high byte
+    "IPM1:M121": 44,  # ... low byte -> 300
     "IPM1:M96": 21,  # climate current temperature
     "IPM1:M92": 22,  # climate target temperature
     "IPM1:NE1": 0b0000_0001,  # .1 comfort preset on

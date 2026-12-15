@@ -121,16 +121,16 @@ async def test_user_flow_invalid_response(
     assert result["errors"] == {"base": "invalid_ipms_response"}
 
 
-async def test_user_flow_comm_error(
+async def test_user_flow_master_not_found(
     hass: HomeAssistant, flow_env: MockIpmsServer
 ) -> None:
-    """poolStatus COMM_ERROR is rejected during setup."""
-    flow_env.comm_error = True
+    """poolStatus NO_LABELSET_DATA (unknown or offline master) is reported."""
+    flow_env.master_offline = True
     result = await _start_user_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], _user_input(flow_env)
     )
-    assert result["errors"] == {"base": "invalid_ipms_response"}
+    assert result["errors"] == {"base": "master_not_found"}
 
 
 async def test_user_flow_manifest_not_found(

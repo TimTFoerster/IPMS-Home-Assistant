@@ -101,8 +101,8 @@ async def test_setup_creates_entities_for_every_platform(
         "sensor",
         BINARY_SENSOR_DOMAIN,
     }
-    # 15 manifest entities + master connectivity diagnostic
-    assert len(entries) == 16
+    # 16 manifest entities + master connectivity diagnostic
+    assert len(entries) == 17
 
 
 async def test_setup_reads_initial_state_from_pool(
@@ -197,16 +197,30 @@ async def test_setup_retries_when_ipms_unreachable(
     assert config_entry.state is ConfigEntryState.SETUP_RETRY
 
 
-async def test_setup_retries_on_comm_error(
+async def test_setup_with_offline_master_loads_and_recovers(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,
     ipms_server: MockIpmsServer,
 ) -> None:
-    """poolStatus COMM_ERROR at startup is retried."""
-    ipms_server.comm_error = True
+    """IPMS answering NO_LABELSET_DATA loads with the master offline.
+
+    The server is reachable, so setup succeeds; entities stay unavailable
+    until the master delivers data again.
+    """
+    ipms_server.master_offline = True
     await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
-    assert config_entry.state is ConfigEntryState.SETUP_RETRY
+    assert config_entry.state is ConfigEntryState.LOADED
+    sk4 = _state(hass, "og_bad_sk4")
+    assert sk4.state == STATE_UNAVAILABLE
+    connectivity = hass.states.get(_connectivity_entity(hass))
+    assert connectivity is not None and connectivity.state == STATE_OFF
+
+    ipms_server.master_offline = False
+    await _poll(hass)
+    assert _state(hass, "og_bad_sk4").state == STATE_ON
+    connectivity = hass.states.get(_connectivity_entity(hass))
+    assert connectivity is not None and connectivity.state == STATE_ON
 
 
 async def test_setup_fails_on_invalid_manifest(
@@ -342,7 +356,7 @@ async def test_bit_light_turn_off_and_on(
     await hass.services.async_call(
         LIGHT_DOMAIN, SERVICE_TURN_OFF, {ATTR_ENTITY_ID: entity_id}, blocking=True
     )
-    assert ipms_server.commands_for("IPM1:NA64.1") == [("CLR_BIT_SWITCH", 1)]
+    assert ipms_server.commands_for("IPM1:NA64.1") == [("CLR_BIT_SWITCH", 0)]
     assert ipms_server.read("IPM1:NA64.1") == 0
     assert hass.states.get(entity_id).state == STATE_OFF
 
@@ -462,7 +476,7 @@ async def test_button_press_pulses_set_then_clear(
     )
     assert ipms_server.commands_for("IPM1:NE95.1") == [
         ("SET_BIT_SWITCH", 1),
-        ("CLR_BIT_SWITCH", 1),
+        ("CLR_BIT_SWITCH", 0),
     ]
     assert ipms_server.read("IPM1:NE95.1") == 0
 
@@ -477,9 +491,10 @@ async def test_cover_open_close_and_stop(
     await hass.services.async_call(
         COVER_DOMAIN, SERVICE_OPEN_COVER, {ATTR_ENTITY_ID: entity_id}, blocking=True
     )
+    # VALUE carries the bit mask (.2 -> 2) so virtual masters work too.
     assert ipms_server.commands_for("IPM1:NE73.2") == [
-        ("SET_BIT_SWITCH", 1),
-        ("CLR_BIT_SWITCH", 1),
+        ("SET_BIT_SWITCH", 2),
+        ("CLR_BIT_SWITCH", 0),
     ]
 
     # Bus reports "moving down"; stop must pulse the down marker.
@@ -491,7 +506,7 @@ async def test_cover_open_close_and_stop(
     )
     assert ipms_server.commands_for("IPM1:NE73.1") == [
         ("SET_BIT_SWITCH", 1),
-        ("CLR_BIT_SWITCH", 1),
+        ("CLR_BIT_SWITCH", 0),
     ]
 
     await hass.services.async_call(
@@ -560,3 +575,44 @@ async def test_rejected_command_raises_and_keeps_polled_state(
     await hass.async_block_till_done()
     assert hass.states.get(entity_id).state == STATE_OFF
     assert ipms_server.read("IPM1:M49.2") == 0
+
+
+async def test_master_rejecting_command_raises(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    ipms_server: MockIpmsServer,
+) -> None:
+    """$PROXY_RESPONSE$ OK with a master result other than 1 is an error."""
+    ipms_server.master_rejects_commands = True
+    entity_id = entity_id_for(hass, "og_bad_whirlpool")
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            SWITCH_DOMAIN, SERVICE_TURN_ON, {ATTR_ENTITY_ID: entity_id}, blocking=True
+        )
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).state == STATE_OFF
+
+
+async def test_word_number_polls_and_writes_word(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    ipms_server: MockIpmsServer,
+) -> None:
+    """Word numbers read WORD (Mn high, Mn+1 low) and write WRITE_WORD."""
+    request = ipms_server.pool_requests[-1]
+    markers = {item["masterMarker"]: item["valueType"] for item in request}
+    assert markers["IPM1:M120"] == "WORD"
+    assert float(_state(hass, "eg_wz_rollo_laufzeit").state) == 300
+
+    entity_id = entity_id_for(hass, "eg_wz_rollo_laufzeit")
+    await hass.services.async_call(
+        NUMBER_DOMAIN,
+        SERVICE_SET_VALUE,
+        {ATTR_ENTITY_ID: entity_id, ATTR_VALUE: 1000},
+        blocking=True,
+    )
+    assert ipms_server.commands_for("IPM1:M120") == [("WRITE_WORD", 1000)]
+    assert ipms_server.read("IPM1:M120") == 3
+    assert ipms_server.read("IPM1:M121") == 232
+    await _poll(hass)
+    assert float(_state(hass, "eg_wz_rollo_laufzeit").state) == 1000
