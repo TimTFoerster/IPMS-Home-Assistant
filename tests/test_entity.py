@@ -10,7 +10,6 @@ from homeassistant.exceptions import ConfigEntryError
 
 from custom_components.isyglt_ipms.binary_sensor import IsygltBinarySensor
 from custom_components.isyglt_ipms.const import DOMAIN
-from custom_components.isyglt_ipms.entity import IsygltEntity
 from custom_components.isyglt_ipms.manifest_loader import _validate_manifest
 
 

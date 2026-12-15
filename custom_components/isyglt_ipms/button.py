@@ -9,8 +9,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
-from .entity import IsygltEntity
+from .entity import IsygltEntity, manifest_entities
 
 
 async def async_setup_entry(
@@ -18,13 +17,8 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up configured momentary buttons."""
-    data = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities(
-        IsygltButton(data["coordinator"], config, data["areas"])
-        for config in data["manifest"]["entities"]
-        if config["platform"] == "button"
-    )
+    """Set up the manifest's button entities."""
+    async_add_entities(manifest_entities(hass, entry, "button", IsygltButton))
 
 
 class IsygltButton(IsygltEntity, ButtonEntity):

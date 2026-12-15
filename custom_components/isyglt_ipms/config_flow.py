@@ -103,7 +103,7 @@ def _config_entry_unique_id(ipms_url: str, master_alias: str) -> str:
     return f"{normalize_ipms_url(ipms_url)}#{master_alias}"
 
 
-def _entry_settings(entry: config_entries.ConfigEntry) -> dict[str, Any]:
+def get_config_entry_settings(entry: config_entries.ConfigEntry) -> dict[str, Any]:
     """Return effective settings, including legacy URL-only config entries."""
     settings = {**entry.data, **entry.options}
     if not all(field in settings for field in _CONNECTION_FIELDS):
@@ -282,13 +282,6 @@ class IsygltConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return IsygltOptionsFlow()
 
 
-def get_config_entry_settings(
-    entry: config_entries.ConfigEntry,
-) -> dict[str, Any]:
-    """Return effective settings for setup, including legacy URL-only entries."""
-    return _entry_settings(entry)
-
-
 def _entry_settings_defaults() -> dict[str, Any]:
     """Return setup defaults without requiring an existing config entry."""
     return {
@@ -310,7 +303,7 @@ class IsygltOptionsFlow(config_entries.OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
         """Validate and save updated settings."""
-        settings = _entry_settings(self.config_entry)
+        settings = get_config_entry_settings(self.config_entry)
         errors: dict[str, str] = {}
         if user_input is not None:
             try:
@@ -337,7 +330,7 @@ class IsygltOptionsFlow(config_entries.OptionsFlowWithReload):
                 for entry in self.hass.config_entries.async_entries(DOMAIN):
                     if entry.entry_id == self.config_entry.entry_id:
                         continue
-                    other_settings = _entry_settings(entry)
+                    other_settings = get_config_entry_settings(entry)
                     try:
                         other_url = build_ipms_url(other_settings)
                     except (KeyError, TypeError, ValueError):

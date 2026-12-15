@@ -16,7 +16,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
-from .entity import IsygltEntity
+from .entity import IsygltEntity, manifest_entities
 from .ids import (
     CONNECTIVITY_SUFFIX,
     MASTER_DEVICE_SUFFIX,
@@ -31,13 +31,12 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up configured binary sensors and the master diagnostic."""
-    data = hass.data[DOMAIN][entry.entry_id]
-    entities: list[BinarySensorEntity] = [
-        IsygltBinarySensor(data["coordinator"], config, data["areas"])
-        for config in data["manifest"]["entities"]
-        if config["platform"] == "binary_sensor"
-    ]
-    entities.append(IsygltMasterConnectivitySensor(data["coordinator"]))
+    entities: list[BinarySensorEntity] = manifest_entities(
+        hass, entry, "binary_sensor", IsygltBinarySensor
+    )
+    entities.append(
+        IsygltMasterConnectivitySensor(hass.data[DOMAIN][entry.entry_id]["coordinator"])
+    )
     async_add_entities(entities)
 
 
