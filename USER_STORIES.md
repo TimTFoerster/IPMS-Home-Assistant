@@ -84,7 +84,7 @@ Diese User Stories definieren die schrittweise Umsetzung der Home Assistant Cust
 * Raum-Icons werden anhand des Raumnamens automatisch als MDI-Icons gesetzt; unbekannte Namen erhalten ein allgemeines Haus-Icon. `icon` und `floor_icon` können die automatische Auswahl überschreiben. Übliche Etagen wie EG und OG erhalten passende Standard-Icons und Level.
 * Entitäten werden über `device_registry` / `entity_registry` ihrem `location_id`-Bereich zugeordnet.
 
-* Eine gemeinsame Basisklasse `IsygltEntity(CoordinatorEntity)` kapselt `unique_id`, `DeviceInfo` pro Raum/Master und die Auswertung von `enable_marker` und `fault_marker`.
+* Eine gemeinsame Basisklasse `IsygltEntity(CoordinatorEntity)` kapselt `unique_id` (Format `<config_entry_id>|<entity_id>`, unabhängig von der Server-Adresse; Migration alter URL-basierter IDs in Config-Entry-Version 2), `DeviceInfo` pro Raum/Master und die Auswertung von `enable_marker` und `fault_marker`.
 
 * Ist `coordinator.last_update_success == False`, `enable_marker == False` (`0`) oder `fault_marker == True` (`1`), liefert `available` `False` (`unavailable` in HA) und `extra_state_attributes` zeigt `lock_reason` (`"disabled"` | `"fault"` | `"offline"`).
 

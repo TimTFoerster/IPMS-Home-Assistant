@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any
 
@@ -23,11 +24,47 @@ from .const import (
     PLATFORMS,
 )
 from .coordinator import IsygltDataUpdateCoordinator
+from .ids import async_migrate_registry_ids
 from .manifest_loader import (
     async_load_manifest,
     resolve_manifest_path,
     validate_manifest_master,
 )
+
+_LOGGER = logging.getLogger(__name__)
+
+CONFIG_ENTRY_VERSION = 2
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Migrate config entries and their registry IDs to the current version."""
+    if entry.version > CONFIG_ENTRY_VERSION:
+        _LOGGER.error(
+            "Cannot downgrade IPMS config entry %s from version %s",
+            entry.title,
+            entry.version,
+        )
+        return False
+
+    if entry.version == 1:
+        settings = get_config_entry_settings(entry)
+        try:
+            current_url: str | None = build_ipms_url(settings)
+        except (KeyError, TypeError, ValueError):
+            current_url = None
+        entities, devices = async_migrate_registry_ids(
+            hass, entry, settings[CONF_MASTER_ALIAS], current_url
+        )
+        hass.config_entries.async_update_entry(entry, version=2, minor_version=1)
+        _LOGGER.info(
+            "Migrated IPMS config entry %s to address-independent IDs "
+            "(%s entities, %s devices)",
+            entry.title,
+            entities,
+            devices,
+        )
+
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

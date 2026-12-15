@@ -32,6 +32,8 @@ Alpha-Version! Es können noch Fehler auftreten und es wurden noch nicht alle Fu
 
 Die Verbindungsfelder und der Manifest-Pfad lassen sich später über **Einstellungen → Geräte & Dienste → ISYGLT IPMS → Konfigurieren** ändern. Home Assistant prüft dabei Verbindung und Manifest und lädt die Integration nach dem Speichern neu.
 
+Entitäten und Geräte behalten dabei ihre IDs, Namen, Bereiche und Verläufe: Ihre internen IDs hängen nur am Integrations-Eintrag, nicht an IP-Adresse, Hostname oder Port des IPMS-Servers. Installationen aus älteren Versionen (deren IDs noch die Server-Adresse enthielten) werden beim ersten Start automatisch umgestellt.
+
 Jeder Config Entry verwaltet genau einen IP-Master. Die IP-Adresse gehört zum IPMS-Server (dem PC mit IPMS), nicht zum IP-Master. Mehrere Master auf demselben IPMS-Server verwenden daher dieselben Verbindungsdaten; allein der Alias und das dazu passende Manifest unterscheiden sie. Lege beispielsweise zwei Manifeste mit den passenden `master.alias`-Werten und Markern an (`IPM1:...` bzw. `IPM2:...`) und füge sie als getrennte Integrations-Einträge hinzu:
 
 * Protokoll `http://`, Host `192.168.178.71`, Port `8080`, Alias `IPM1`, Manifest `isyglt/ipm1_eg.yaml`

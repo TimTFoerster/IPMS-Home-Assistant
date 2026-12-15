@@ -92,11 +92,11 @@ def test_device_group_matches_platform_device_class_and_id_conditions(
 
     master_identifier = (
         DOMAIN,
-        "http://localhost:8080/ipms|IPM1|master",
+        "entry|master",
     )
     expected_device_identifier = (
         DOMAIN,
-        "http://localhost:8080/ipms|IPM1|master|Bedroom sensors",
+        "entry|master|Bedroom sensors",
     )
     assert entity._device_identifier == expected_device_identifier
     assert entity._attr_device_info["name"] == "Bedroom sensors"
@@ -150,7 +150,7 @@ def test_entity_without_matching_group_keeps_location_device_behavior(
 
     assert entity._device_identifier == (
         DOMAIN,
-        "http://localhost:8080/ipms|IPM1|living_room",
+        "entry|living_room",
     )
     assert entity._attr_device_info["name"] == "ISYGLT IPM1"
     assert "via_device" not in entity._attr_device_info
