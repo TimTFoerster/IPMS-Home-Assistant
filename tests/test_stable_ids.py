@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -39,24 +38,20 @@ def _settings(host: str) -> dict[str, Any]:
     }
 
 
-def _run(
+async def _run(
     tmp_path: Path,
     test: Callable[[HomeAssistant], Awaitable[None]],
 ) -> None:
     """Run a test against a bare Home Assistant with real registries."""
-
-    async def runner() -> None:
-        hass = HomeAssistant(str(tmp_path))
-        hass.config_entries = ConfigEntries(hass, {})
-        await hass.config_entries.async_initialize()
-        await dr.async_load(hass)
-        await er.async_load(hass)
-        try:
-            await test(hass)
-        finally:
-            await hass.async_stop(force=True)
-
-    asyncio.run(runner())
+    hass = HomeAssistant(str(tmp_path))
+    hass.config_entries = ConfigEntries(hass, {})
+    await hass.config_entries.async_initialize()
+    await dr.async_load(hass)
+    await er.async_load(hass)
+    try:
+        await test(hass)
+    finally:
+        await hass.async_stop(force=True)
 
 
 def _add_entry(
@@ -144,7 +139,7 @@ def test_config_flow_creates_version_2_entries() -> None:
     assert IsygltConfigFlow.VERSION == integration.CONFIG_ENTRY_VERSION == 2
 
 
-def test_migration_moves_entities_and_devices_to_stable_ids(tmp_path: Path) -> None:
+async def test_migration_moves_entities_and_devices_to_stable_ids(tmp_path: Path) -> None:
     async def test(hass: HomeAssistant) -> None:
         entry = _add_entry(hass)
         other_entry = _add_entry(hass, version=2)
@@ -240,10 +235,10 @@ def test_migration_moves_entities_and_devices_to_stable_ids(tmp_path: Path) -> N
             identifiers=sensor.device_info["identifiers"]
         ).id == master.id
 
-    _run(tmp_path, test)
+    await _run(tmp_path, test)
 
 
-def test_migration_prefers_current_address_over_leftovers(tmp_path: Path) -> None:
+async def test_migration_prefers_current_address_over_leftovers(tmp_path: Path) -> None:
     """IDs from an earlier address only move when their new ID is still free."""
 
     async def test(hass: HomeAssistant) -> None:
@@ -292,10 +287,10 @@ def test_migration_prefers_current_address_over_leftovers(tmp_path: Path) -> Non
         }
         assert entry.version == 2
 
-    _run(tmp_path, test)
+    await _run(tmp_path, test)
 
 
-def test_migration_is_a_no_op_for_current_entries(tmp_path: Path) -> None:
+async def test_migration_is_a_no_op_for_current_entries(tmp_path: Path) -> None:
     async def test(hass: HomeAssistant) -> None:
         entry = _add_entry(hass, version=2)
         entities = er.async_get(hass)
@@ -309,19 +304,19 @@ def test_migration_is_a_no_op_for_current_entries(tmp_path: Path) -> None:
         )
         assert entry.version == 2
 
-    _run(tmp_path, test)
+    await _run(tmp_path, test)
 
 
-def test_migration_refuses_entries_from_a_newer_version(tmp_path: Path) -> None:
+async def test_migration_refuses_entries_from_a_newer_version(tmp_path: Path) -> None:
     async def test(hass: HomeAssistant) -> None:
         entry = _add_entry(hass, version=3)
         assert not await integration.async_migrate_entry(hass, entry)
         assert entry.version == 3
 
-    _run(tmp_path, test)
+    await _run(tmp_path, test)
 
 
-def test_migration_survives_invalid_connection_settings(tmp_path: Path) -> None:
+async def test_migration_survives_invalid_connection_settings(tmp_path: Path) -> None:
     """Without a usable current URL, legacy IDs are still recognised."""
 
     async def test(hass: HomeAssistant) -> None:
@@ -336,4 +331,4 @@ def test_migration_survives_invalid_connection_settings(tmp_path: Path) -> None:
             f"{entry.entry_id}|eg_licht"
         )
 
-    _run(tmp_path, test)
+    await _run(tmp_path, test)
