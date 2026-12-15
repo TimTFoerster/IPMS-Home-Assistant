@@ -230,9 +230,25 @@ device_groups:
 ## Beispielmanifest & Tests
 
 Ein vollständiges Beispielmanifest mit allen unterstützten Plattformen liegt unter
-[examples/anlage.example.yaml](examples/anlage.example.yaml). Die Integrationstests
-können mit `pip install -r requirements-test.txt` und anschließend
-`python -m pytest -q` ausgeführt werden.
+[examples/anlage.example.yaml](examples/anlage.example.yaml).
+
+Tests ausführen (Python 3.13):
+
+```bash
+pip install -r requirements-test.txt
+python -m pytest -q
+```
+
+Die Tests nutzen `pytest-homeassistant-custom-component` und starten eine echte
+Home-Assistant-Instanz gegen einen zustandsbehafteten Mock-IPMS-Server
+([tests/ipms_mock.py](tests/ipms_mock.py)), der `jsonpooldata` und
+`ajaxcmdproxy` im Originalformat nachbildet. Abgedeckt sind Config- und
+Options-Flow, Setup aller Plattformen, Polling, Befehle, Server- und
+Master-Ausfall sowie Enable-/Fault-Merker. Mit `requirements-test-min.txt`
+laufen dieselben Tests gegen die Mindestversion Home Assistant 2025.8.
+
+GitHub Actions führt bei jedem Push und Pull Request die Tests (aktuelle und
+Mindestversion), `hassfest` und die HACS-Validierung aus.
 <!-- ha-marketplace:exclude-end -->
 
 ## Hinweise KI-Nutzung
