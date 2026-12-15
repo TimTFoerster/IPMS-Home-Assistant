@@ -130,6 +130,7 @@ class FakeCoordinator:
             "pulse_ms": DEFAULT_PULSE_MS,
         }
         self.manifest = {"locations": []}
+        self.config_entry = SimpleNamespace(entry_id="entry")
         self.last_update_success = True
         self.master_online = True
         self.commands: list[tuple[Any, ...]] = []
